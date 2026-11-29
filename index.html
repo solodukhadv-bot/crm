@@ -1465,7 +1465,7 @@ function exportCSV() {
 
 function normalizeKeyStr_(s) {
   const mp = {'а':'a','в':'b','с':'c','е':'e','ё':'e','к':'k','м':'m','н':'h','о':'o','р':'p','т':'t','х':'x'};
-  return String(s || '')
+  return String(s ?? '')
     .toLowerCase()
     .replace(/[авсеёкмнортх]/g, ch => mp[ch] || ch)
     .replace(/[^a-zа-я0-9]+/g, ' ')
@@ -1478,19 +1478,15 @@ function findMatchingExistingTenant_(imp, existingList, usedIds) {
   const impBout = normalizeKeyStr_(imp.boutique);
   const impFloor = normalizeKeyStr_(imp.floor);
 
-  // 1. Exact legal name + boutique (or floor)
   let hit = existingList.find(e => !usedIds.has(e.id) && normalizeKeyStr_(e.legal) === impLegal && impBout && impBout !== '—' && normalizeKeyStr_(e.boutique) === impBout);
   if (hit) return hit;
 
-  // 2. Exact legal name + floor
   hit = existingList.find(e => !usedIds.has(e.id) && normalizeKeyStr_(e.legal) === impLegal && normalizeKeyStr_(e.floor) === impFloor);
   if (hit) return hit;
 
-  // 3. Exact legal name (first unused)
   hit = existingList.find(e => !usedIds.has(e.id) && normalizeKeyStr_(e.legal) === impLegal);
   if (hit) return hit;
 
-  // 4. Same boutique + same floor + matching brand
   if (impBout && impBout !== '—') {
     hit = existingList.find(e => !usedIds.has(e.id) && normalizeKeyStr_(e.boutique) === impBout && normalizeKeyStr_(e.floor) === impFloor && normalizeKeyStr_(e.brand) === impBrand);
     if (hit) return hit;
@@ -1499,75 +1495,167 @@ function findMatchingExistingTenant_(imp, existingList, usedIds) {
   return null;
 }
 
+function toSafeNumber_(val) {
+  if (val === null || val === undefined || val === '') return 0;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const cleaned = String(val).replace(/\s+/g, '').replace(/\u00a0/g, '').replace(',', '.').replace(/[^\d.-]/g, '');
+  const n = parseFloat(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function toSafeText_(val) {
+  if (val === null || val === undefined) return '';
+  return String(val).replace(/\s+/g, ' ').trim();
+}
+
+function pickBestDzSheetName_(sheetNames) {
+  if (!Array.isArray(sheetNames) || sheetNames.length === 0) return '';
+  const dzSheets = sheetNames.filter(n => /отчет\s*по\s*дз/i.test(String(n || '')));
+  if (dzSheets.length === 0) return sheetNames[0];
+  // Ищем лист с самой свежей датой (например 12.26 > 11.26 > 10.26)
+  const scored = dzSheets.map((name, idx) => {
+    const m = String(name).match(/(\d{2})\.(\d{2})/);
+    const score = m ? (parseInt(m[2], 10) * 100 + parseInt(m[1], 10)) : -1;
+    return { name, idx, score };
+  });
+  scored.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+  return scored[0].name;
+}
+
+function detectRequiredColumns_(hdrRow) {
+  const normCells = (Array.isArray(hdrRow) ? hdrRow : []).map(c =>
+    String(c ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+  );
+
+  const findExact = (...names) => {
+    for (const nm of names) {
+      const idx = normCells.indexOf(nm);
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  const findPrefix = (prefix, excludeSubstr = '') => {
+    for (let i = 0; i < normCells.length; i++) {
+      const h = normCells[i];
+      if (typeof h === 'string' && h.startsWith(prefix)) {
+        if (excludeSubstr && h.includes(excludeSubstr)) continue;
+        return i;
+      }
+    }
+    return -1;
+  };
+
+  const findContains = (sub) => {
+    for (let i = 0; i < normCells.length; i++) {
+      const h = normCells[i];
+      if (typeof h === 'string' && h.includes(sub)) return i;
+    }
+    return -1;
+  };
+
+  const cTenant = findExact('арендатор', 'контрагент', 'покупатель');
+  const cFloor = findExact('этаж');
+  const cBout = findExact('бутик');
+  const cBrand = findExact('бренд', 'профиль');
+  const cArea = findExact('площадь');
+  const cStatus = findExact('статус');
+  const cPlanRent = findPrefix('план аренда');
+  const cRent = findPrefix('аренда ');
+  // Сальдо: берём "сальдо на ..." или "сальдо на конец"
+  let cSaldo = findPrefix('сальдо на ');
+  if (cSaldo === -1) cSaldo = findExact('сальдо на конец', 'долг на конец');
+  // Оплата с 16-го числа: берём первый столбец "оплата с 16..." (до блока ГВ / корректировок)
+  const cPaid16 = findPrefix('оплата с 16');
+  const cGv = findPrefix('гв оплаченный');
+  const cOverdue = findContains('просроченная');
+  const cPhone = findExact('номера', 'телефон', 'номер');
+
+  return {
+    cFloor, cBout, cBrand, cArea, cTenant, cStatus,
+    cPlanRent, cRent, cSaldo, cPaid16, cGv, cOverdue, cPhone
+  };
+}
+
 function handleImport(ev) {
   if (!can('importExcel')) { ev.target.value = ''; return showToast('Импорт доступен только администратору'); }
-  const file = ev.target.files[0];
+  const file = ev.target.files && ev.target.files[0];
   if (!file) return;
+
   const reader = new FileReader();
   reader.onload = async function(e) {
     try {
       const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-      const sheetName = wb.SheetNames.find(n => n.toUpperCase().includes('ОТЧЕТ ПО ДЗ')) || wb.SheetNames[0];
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
-      const hIdx = rows.findIndex(r => r && r.some(c => String(c||'').toLowerCase().trim() === 'арендатор'));
-      if (hIdx === -1) return alert('Не найдена колонка «арендатор».');
+      const sheetName = pickBestDzSheetName_(wb.SheetNames);
+      if (!sheetName) return alert('В файле нет листов для импорта.');
 
-      const hdr = rows[hIdx].map(c => String(c||'').toLowerCase().replace(/\s+/g, ' ').trim());
-      const cFloor = hdr.indexOf('этаж');
-      const cBout = hdr.indexOf('бутик');
-      const cBrand = hdr.indexOf('бренд');
-      const cArea = hdr.indexOf('площадь');
-      const cTenant = hdr.indexOf('арендатор');
-      const cStatus = hdr.indexOf('статус');
-      const cPlanRent = hdr.findIndex(h => h.startsWith('план аренда'));
-      const cRent = hdr.findIndex(h => h.startsWith('аренда '));
-      const cSaldo = hdr.findIndex(h => h.startsWith('сальдо на '));
-      // Ищем колонку "ОПЛАТА с 16..." (первую, до блока ГВ)
-      const cPaid16 = hdr.findIndex(h => h.startsWith('оплата с 16'));
-      const cGv = hdr.findIndex(h => h.startsWith('гв оплаченный'));
-      const cOverdue = hdr.findIndex(h => h.includes('просроченная'));
-      const cPhone = hdr.indexOf('номера');
+      const ws = wb.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      if (!Array.isArray(rows) || rows.length === 0) return alert('Лист «' + sheetName + '» пуст.');
+
+      // Ищем строку заголовков по ключевым столбцам («арендатор» + хотя бы одно поле аренды/сальдо/этажа)
+      let hIdx = -1;
+      let cols = null;
+      for (let r = 0; r < Math.min(rows.length, 15); r++) {
+        const candidate = detectRequiredColumns_(rows[r]);
+        if (candidate.cTenant !== -1 && (candidate.cFloor !== -1 || candidate.cRent !== -1 || candidate.cSaldo !== -1 || candidate.cPlanRent !== -1)) {
+          hIdx = r;
+          cols = candidate;
+          break;
+        }
+      }
+      if (hIdx === -1 || !cols) {
+        return alert('Не найдена шапка таблицы с колонкой «арендатор» на листе «' + sheetName + '».');
+      }
 
       const parsedRows = [];
       for (let i = hIdx + 1; i < rows.length; i++) {
         const r = rows[i];
-        if (!r || !r[cTenant]) continue;
-        const tName = String(r[cTenant]).replace(/\s+/g, ' ').trim();
-        if (['ВСЕГО ДЗ','ТЕКУЩАЯ ДЗ','ТЕКУЩАЯ ДЗ в т.ч. долг','ТЕКУЩАЯ ДЗ в т.ч.переплата','1',''].includes(tName)) continue;
-        if (tName.includes('ПРОБЛЕМНАЯ ДЗ')) break;
+        if (!Array.isArray(r) || r.length === 0) continue;
 
-        const stRaw = cStatus >= 0 ? String(r[cStatus]||'').trim() : '';
-        const rentVal = cRent >= 0 ? Math.round(Number(r[cRent]) || 0) : 0;
-        const planVal = cPlanRent >= 0 ? Math.round(Number(r[cPlanRent]) || 0) : 0;
+        const tName = toSafeText_(r[cols.cTenant]);
+        if (!tName) continue;
+        if (['ВСЕГО ДЗ','ТЕКУЩАЯ ДЗ','ТЕКУЩАЯ ДЗ в т.ч. долг','ТЕКУЩАЯ ДЗ в т.ч.переплата','1','2','3','4','5','6','Итого','Итого:'].includes(tName)) continue;
+        if (/ПРОБЛЕМНАЯ\s*ДЗ/i.test(tName)) break;
+
+        const stRaw = cols.cStatus >= 0 ? toSafeText_(r[cols.cStatus]) : '';
+        const rentVal = cols.cRent >= 0 ? Math.round(toSafeNumber_(r[cols.cRent])) : 0;
+        const planVal = cols.cPlanRent >= 0 ? Math.round(toSafeNumber_(r[cols.cPlanRent])) : 0;
         const monthlyRent = rentVal > 0 ? rentVal : planVal;
 
         if (stRaw.toLowerCase().startsWith('за ') && monthlyRent === 0) continue;
+        if (stRaw.toLowerCase() === 'ушел' || stRaw.toLowerCase() === 'ушёл') continue;
 
-        const debt = cSaldo >= 0 ? Math.round(Number(r[cSaldo]) || 0) : 0;
-        const paidFrom16 = cPaid16 >= 0 ? Math.round(Number(r[cPaid16]) || 0) : 0;
-        const deposit = cGv >= 0 ? Math.round(Number(r[cGv]) || 0) : 0;
-        const dzOverdue = cOverdue >= 0 ? Math.round(Number(r[cOverdue]) || 0) : 0;
-        const area = cArea >= 0 ? (parseFloat(String(r[cArea]||'').replace(',','.')) || 0) : 0;
-        const bout = cBout >= 0 && r[cBout] ? String(r[cBout]).trim() : '—';
-        const rawPh = cPhone >= 0 ? String(r[cPhone]||'').replace(/\n/g, ' ').trim() : '';
-        const m = rawPh.match(/(\+?\d[\d\s\-\(\)]{8,16}\d)/);
-        const phone = m ? m[1].trim() : '';
-        const contact = m ? rawPh.replace(m[1], '').trim() : rawPh;
+        const debt = cols.cSaldo >= 0 ? Math.round(toSafeNumber_(r[cols.cSaldo])) : 0;
+        const paidFrom16 = cols.cPaid16 >= 0 ? Math.round(toSafeNumber_(r[cols.cPaid16])) : 0;
+        const deposit = cols.cGv >= 0 ? Math.round(toSafeNumber_(r[cols.cGv])) : 0;
+        const dzOverdue = cols.cOverdue >= 0 ? Math.round(toSafeNumber_(r[cols.cOverdue])) : 0;
+        const area = cols.cArea >= 0 ? toSafeNumber_(r[cols.cArea]) : 0;
+        const bout = cols.cBout >= 0 ? (toSafeText_(r[cols.cBout]) || '—') : '—';
+        const rawPh = cols.cPhone >= 0 ? toSafeText_(r[cols.cPhone]) : '';
+        const phMatch = rawPh.match(/(\+?\d[\d\s\-\(\)]{8,16}\d)/);
+        const phone = phMatch ? phMatch[1].trim() : '';
+        const contact = phMatch ? rawPh.replace(phMatch[1], '').trim() : rawPh;
 
         if (monthlyRent === 0 && area === 0 && bout === '—' && !phone) continue;
 
-        let fl = cFloor >= 0 && r[cFloor] ? String(r[cFloor]).trim() : 'Прочее';
-        if (fl === '?' || fl === '0') fl = 'Прочее';
-        if (fl === '1 этаж СГ') fl = '1 этаж (СГ)';
-        if (fl === 'улица') fl = 'Улица';
-        if (fl === 'крыша') fl = 'Крыша';
+        let fl = cols.cFloor >= 0 ? (toSafeText_(r[cols.cFloor]) || 'Прочее') : 'Прочее';
+        if (fl === '?' || fl === '0' || fl === '-') fl = 'Прочее';
+        if (/^1\s*этаж\s*\(?сг\)?$/i.test(fl)) fl = '1 этаж (СГ)';
+        else if (/^1\s*эт/i.test(fl)) fl = '1 этаж';
+        else if (/^2\s*эт/i.test(fl)) fl = '2 этаж';
+        else if (/^3\s*эт/i.test(fl)) fl = '3 этаж';
+        else if (/^4\s*эт/i.test(fl)) fl = '4 этаж';
+        else if (/^улиц/i.test(fl)) fl = 'Улица';
+        else if (/^крыш/i.test(fl)) fl = 'Крыша';
 
         const payStatus = (dzOverdue > 1000 || debt > 50000) ? 'overdue' : (debt > 1000 ? 'pending' : 'paid');
+        const brandVal = cols.cBrand >= 0 ? (toSafeText_(r[cols.cBrand]) || tName) : tName;
 
         parsedRows.push({
           floor: fl,
           boutique: bout,
-          brand: cBrand >= 0 && r[cBrand] ? String(r[cBrand]).trim() : tName,
+          brand: brandVal,
           legal: tName,
           area,
           rent: monthlyRent,
@@ -1577,11 +1665,13 @@ function handleImport(ev) {
           phone,
           contact,
           pay_status: payStatus,
-          note: stRaw && stRaw !== 'арендует' ? stRaw : ''
+          note: stRaw && stRaw.toLowerCase() !== 'арендует' ? stRaw : ''
         });
       }
 
-      if (!parsedRows.length) return alert('Не удалось распознать строки арендаторов на листе «' + sheetName + '».');
+      if (!parsedRows.length) {
+        return alert('Не удалось распознать строки арендаторов на листе «' + sheetName + '».');
+      }
 
       const usedIds = new Set();
       const toUpdate = [];
@@ -1592,7 +1682,6 @@ function handleImport(ev) {
         const match = findMatchingExistingTenant_(imp, state.tenants, usedIds);
         if (match) {
           usedIds.add(match.id);
-          // Проверяем, изменились ли данные; ручные телефоны/контакты/заметки не затираем, если в Excel пусто
           const nextPhone = (match.phone && match.phone.trim()) ? match.phone : imp.phone;
           const nextContact = (match.contact && match.contact.trim()) ? match.contact : imp.contact;
           const nextNote = (match.note && match.note.trim()) ? match.note : imp.note;
@@ -1655,7 +1744,6 @@ function handleImport(ev) {
       if (!confirm(confirmMsg)) return;
 
       if (isCloud) {
-        // Обновляем только изменённые записи пакетами
         for (let i = 0; i < toUpdate.length; i += 20) {
           const chunk = toUpdate.slice(i, i + 20);
           const results = await Promise.all(
@@ -1664,7 +1752,6 @@ function handleImport(ev) {
           const errObj = results.find(r => r.error);
           if (errObj) return alert('Ошибка при обновлении: ' + errObj.error.message);
         }
-        // Добавляем новых арендаторов
         if (toInsert.length > 0) {
           const { error: insErr } = await sb.from('tenants').insert(toInsert);
           if (insErr) return alert('Ошибка при добавлении новых: ' + insErr.message);
