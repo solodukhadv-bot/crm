@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Жаннур CRM — Облачная версия (Supabase)</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --sidebar: #0f172a;
+    --sidebar-hover: #1e293b;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --green: #16a34a;
+    --green-bg: #dcfce7;
+    --amber: #d97706;
+    --amber-bg: #fef3c7;
+    --red: #dc2626;
+    --red-bg: #fee2e2;
+    --wa: #25d366;
+    --wa-dark: #128c7e;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; font-size: 14px; }
+
+  /* Auth overlay */
+  .auth-screen { position: fixed; inset: 0; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); display: none; align-items: center; justify-content: center; z-index: 3000; padding: 16px; }
+  .auth-screen.open { display: flex; }
+  .auth-box { background: #fff; border-radius: 16px; width: 100%; max-width: 400px; padding: 28px; box-shadow: 0 25px 60px rgba(0,0,0,0.35); }
+  .auth-box h2 { font-size: 20px; margin-bottom: 4px; }
+  .auth-box p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+  .auth-err { background: var(--red-bg); color: var(--red); padding: 9px 12px; border-radius: 8px; font-size: 12.5px; margin-bottom: 12px; display: none; }
+
+  /* Sidebar */
+  .sidebar { width: 255px; background: var(--sidebar); color: #fff; display: flex; flex-direction: column; flex-shrink: 0; position: sticky; top: 0; height: 100vh; }
+  .logo { padding: 20px 20px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .logo h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .logo span { font-size: 11px; color: #94a3b8; display: block; margin-top: 3px; }
+  .sync-pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 4px 9px; border-radius: 99px; font-size: 11px; font-weight: 600; background: rgba(255,255,255,0.08); color: #cbd5e1; cursor: pointer; }
+  .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; }
+  .sync-pill.cloud .sync-dot { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+  .nav { padding: 12px 10px; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  .nav-btn { background: transparent; border: none; color: #cbd5e1; padding: 11px 14px; border-radius: 9px; text-align: left; cursor: pointer; font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; transition: 0.15s; }
+  .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
+  .nav-btn.active { background: var(--accent); color: #fff; }
+  .nav-badge { background: rgba(255,255,255,0.16); padding: 2px 7px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+  .user-box { padding: 10px 14px; margin: 0 10px 8px; background: rgba(255,255,255,0.06); border-radius: 9px; font-size: 12px; display: none; }
+  .user-box .u-mail { font-weight: 600; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .user-box .u-role { color: #94a3b8; font-size: 11px; margin-top: 2px; display: flex; justify-content: space-between; align-items: center; }
+  .sidebar-footer { padding: 12px 14px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 7px; }
+  .side-action { background: rgba(255,255,255,0.07); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.1); padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12px; text-align: center; transition: 0.15s; }
+  .side-action:hover { background: rgba(255,255,255,0.14); color: #fff; }
+
+  /* Main */
+  .main { flex: 1; padding: 24px 28px; overflow-x: hidden; max-width: calc(100vw - 255px); }
+  .banner { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+  .topbar h2 { font-size: 22px; font-weight: 700; }
+  .topbar-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .btn { border: none; padding: 9px 15px; border-radius: 9px; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+  .btn-outline:hover { background: #f8fafc; }
+  .btn-wa { background: var(--wa); color: #fff; }
+  .btn-wa:hover { background: var(--wa-dark); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+  .btn-danger { background: var(--red-bg); color: var(--red); }
+  .btn-danger:hover { background: #fecaca; }
+
+  /* KPI Grid */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+  .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 6px; }
+  .kpi-val { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* Cards & Grid */
+  .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-bottom: 20px; }
+  @media (max-width: 1100px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .card-title { font-size: 15px; font-weight: 700; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+
+  /* Floor bars */
+  .floor-row { display: grid; grid-template-columns: 105px 1fr 125px 115px; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+  .floor-row:last-child { border-bottom: none; }
+  .bar-wrap { background: #e2e8f0; height: 8px; border-radius: 99px; overflow: hidden; }
+  .bar-fill { background: var(--accent); height: 100%; border-radius: 99px; }
+
+  /* Filters */
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; align-items: center; }
+  .input, .select, .textarea { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; color: var(--text); outline: none; font-family: inherit; width: 100%; }
+  .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+  .filters .input, .filters .select { width: auto; }
+  .search-input { min-width: 260px; flex: 1; }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 11px 12px; background: #f8fafc; color: var(--muted); font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+  tr:hover td { background: #f8fafc; }
+  .brand-cell { font-weight: 600; color: var(--text); }
+  .legal-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .debt-pos { color: var(--red); font-weight: 600; }
+  .debt-neg { color: var(--green); font-weight: 500; }
+
+  /* Badges */
+  .badge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; border: none; }
+  .b-paid { background: var(--green-bg); color: var(--green); }
+  .b-pending { background: var(--amber-bg); color: var(--amber); }
+  .b-overdue { background: var(--red-bg); color: var(--red); }
+  .b-free { background: #e0f2fe; color: #0369a1; }
+  .b-floor { background: #f1f5f9; color: #334155; cursor: default; }
+
+  /* Kanban */
+  .kanban { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+  .k-col { background: #eef2f6; border-radius: var(--radius); padding: 10px; min-height: 460px; display: flex; flex-direction: column; gap: 8px; }
+  .k-head { font-weight: 700; font-size: 13px; display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 6px; }
+  .k-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px; cursor: grab; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+  .k-card h4 { font-size: 13.5px; margin-bottom: 4px; }
+  .k-meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; line-height: 1.45; }
+  .k-actions { display: flex; gap: 5px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+
+  /* Modal */
+  .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.55); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+  .modal-bg.open { display: flex; }
+  .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.2); }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .modal-head h3 { font-size: 17px; }
+  .close-btn { background: #f1f5f9; border: none; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 16px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  .form-group.full { grid-column: 1 / -1; }
+  .form-group label { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+  .view { display: none; }
+  .view.active { display: block; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 11px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 4000; box-shadow: 0 8px 24px rgba(0,0,0,0.2); }
+  .debtor-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid #f1f5f9; gap: 10px; }
+  .debtor-item:last-child { border-bottom: none; }
+</style>
+</head>
+<body>
+
+<!-- AUTH SCREEN (shown when Supabase is configured and user is not logged in) -->
+<div class="auth-screen" id="auth-screen">
+  <div class="auth-box">
+    <h2>🏢 Жаннур CRM</h2>
+    <p>Войдите под учётной записью сотрудника ТРЦ</p>
+    <div class="auth-err" id="auth-err"></div>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" class="input" id="auth-email" placeholder="admin@zhannur.kz" />
+    </div>
+    <div class="form-group">
+      <label>Пароль</label>
+      <input type="password" class="input" id="auth-pass" placeholder="••••••••" onkeydown="if(event.key==='Enter') doLogin()" />
+    </div>
+    <button class="btn btn-primary" style="width:100%; justify-content:center; margin-top:6px;" onclick="doLogin()">Войти в систему</button>
+    <button class="btn btn-outline" style="width:100%; justify-content:center; margin-top:8px;" onclick="openCloudSettings()">⚙️ Изменить настройки Supabase</button>
+  </div>
+</div>
+
+<aside class="sidebar">
+  <div class="logo">
+    <h1>🏢 Жаннур CRM</h1>
+    <span>Управление ТРЦ • Астана</span>
+    <div class="sync-pill" id="sync-pill" onclick="openCloudSettings()" title="Нажмите для настройки Supabase">
+      <span class="sync-dot"></span>
+      <span id="sync-label">Локальный режим</span>
+    </div>
+  </div>
+  <nav class="nav">
+    <button class="nav-btn active" onclick="switchView('dashboard', this)">
+      <span>📊 Дашборд</span>
+    </button>
+    <button class="nav-btn" onclick="switchView('tenants', this)">
+      <span>🏬 Арендаторы</span>
+      <span class="nav-badge" id="nav-tenants-cnt">0</span>
+    </button>
+    <button class="nav-btn" onclick="switchView('leads', this)">
+      <span>🎯 Воронка лидов</span>
+      <span class="nav-badge" id="nav-leads-cnt">0</span>
+    </button>
+    <button class="nav-btn" onclick="switchView('templates', this)">
+      <span>💬 Шаблоны WhatsApp</span>
+    </button>
+  </nav>
+  <div class="user-box" id="user-box">
+    <div class="u-mail" id="u-mail"></div>
+    <div class="u-role">
+      <span id="u-role">Сотрудник</span>
+      <a href="#" style="color:#f87171; text-decoration:none;" onclick="doLogout(); return false;">Выйти</a>
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <button class="side-action" onclick="openCloudSettings()">☁️ Подключить Supabase</button>
+    <label class="side-action" style="display:block;">
+      📥 Импорт Excel / CSV
+      <input type="file" id="excelImport" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleImport(event)" />
+    </label>
+    <button class="side-action" onclick="exportCSV()">📤 Экспорт в CSV (Excel)</button>
+  </div>
+</aside>
+
+<main class="main">
+  <!-- Cloud seed banner if connected to empty Supabase DB -->
+  <div class="banner" id="seed-banner">
+    <div><strong>☁️ Подключено к Supabase!</strong> Облачная база пока пуста. Загрузить туда всех 141 арендаторов из отчёта от 16.11.2026?</div>
+    <button class="btn btn-primary btn-sm" onclick="seedCloudFromDefault()">Загрузить базу (141) в облако</button>
+  </div>
+
+  <!-- DASHBOARD -->
+  <section id="view-dashboard" class="view active">
+    <div class="topbar">
+      <div>
+        <h2>Сводка по ТРЦ «Жаннур»</h2>
+        <div class="topbar-sub">Актуальные начисления за 12.26 и сальдо ДЗ на 16.11.2026</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-outline" onclick="openTenantModal()">+ Добавить арендатора</button>
+        <button class="btn btn-primary" onclick="openLeadModal()">+ Новый лид</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">
+          <span>Распределение по этажам</span>
+          <span style="font-size:12px; color:var(--muted); font-weight:500;">Точек / Площадь / Аренда</span>
+        </div>
+        <div id="floor-stats"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>🔥 Крупнейшие должники (ДЗ на 16.11)</span>
+          <button class="btn btn-outline btn-sm" onclick="filterOverdueAndGo()">Все должники →</button>
+        </div>
+        <div id="top-debtors"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TENANTS -->
+  <section id="view-tenants" class="view">
+    <div class="topbar">
+      <div>
+        <h2>Реестр арендаторов и площадей</h2>
+        <div class="topbar-sub" id="tenants-summary"></div>
+      </div>
+      <button class="btn btn-primary" onclick="openTenantModal()">+ Добавить арендатора / бутик</button>
+    </div>
+
+    <div class="filters">
+      <input type="text" class="input search-input" id="f-search" placeholder="Поиск: бренд, ИП/ТОО, бутик, телефон..." oninput="renderTenants()" />
+      <select class="select" id="f-floor" onchange="renderTenants()"><option value="">Все этажи</option></select>
+      <select class="select" id="f-pay" onchange="renderTenants()">
+        <option value="">Все статусы оплаты</option>
+        <option value="overdue">Просрочка / Долг</option>
+        <option value="pending">Небольшой остаток</option>
+        <option value="paid">Оплачено / Аванс</option>
+        <option value="free">Свободно</option>
+      </select>
+      <select class="select" id="f-phone" onchange="renderTenants()">
+        <option value="">Телефон: все</option>
+        <option value="yes">Есть номер WhatsApp</option>
+        <option value="no">Без номера</option>
+      </select>
+      <select class="select" id="f-sort" onchange="renderTenants()">
+        <option value="default">Сортировка: по порядку</option>
+        <option value="debt_desc">Сначала крупный долг</option>
+        <option value="rent_desc">Сначала крупная аренда</option>
+        <option value="area_desc">Сначала большая площадь</option>
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Этаж / Бутик</th>
+            <th>Бренд и Юрлицо (ИП/ТОО)</th>
+            <th class="num">Площадь</th>
+            <th class="num">Аренда / мес</th>
+            <th class="num">Сальдо ДЗ</th>
+            <th>Статус</th>
+            <th>Телефон / Контакт</th>
+            <th style="text-align:right;">Действия</th>
+          </tr>
+        </thead>
+        <tbody id="tenants-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- LEADS -->
+  <section id="view-leads" class="view">
+    <div class="topbar">
+      <div>
+        <h2>Воронка аренды (Лиды)</h2>
+        <div class="topbar-sub">Перетаскивайте карточки между этапами — изменения синхронизируются у всей команды</div>
+      </div>
+      <button class="btn btn-primary" onclick="openLeadModal()">+ Добавить лид</button>
+    </div>
+    <div class="kanban" id="kanban-board"></div>
+  </section>
+
+  <!-- TEMPLATES -->
+  <section id="view-templates" class="view">
+    <div class="topbar">
+      <div>
+        <h2>Шаблоны сообщений WhatsApp</h2>
+        <div class="topbar-sub">Переменные: <code>{контакт}</code>, <code>{бренд}</code>, <code>{юрлицо}</code>, <code>{бутик}</code>, <code>{этаж}</code>, <code>{площадь}</code>, <code>{аренда}</code>, <code>{долг}</code></div>
+      </div>
+      <button class="btn btn-primary" onclick="addTemplate()">+ Новый шаблон</button>
+    </div>
+    <div id="templates-list" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:14px;"></div>
+  </section>
+</main>
+
+<!-- CLOUD SETTINGS MODAL -->
+<div class="modal-bg" id="cloud-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>☁️ Подключение Supabase (облако)</h3>
+      <button class="close-btn" onclick="closeModal('cloud-modal')">✕</button>
+    </div>
+    <p style="font-size:13px; color:var(--muted); margin-bottom:14px;">
+      Вставьте <b>Project URL</b> и <b>anon public key</b> из раздела <i>Project Settings → API</i> в Supabase.
+      Чтобы все сотрудники открывали CRM без ручного ввода ключей, впишите их в константы <code>SUPABASE_URL</code> и <code>SUPABASE_ANON_KEY</code> в начале скрипта перед загрузкой на GitHub Pages.
+    </p>
+    <div class="form-group">
+      <label>Supabase Project URL</label>
+      <input type="text" class="input" id="cfg-url" placeholder="https://xxxxxxxxxxxx.supabase.co" />
+    </div>
+    <div class="form-group">
+      <label>Supabase Anon Public Key</label>
+      <input type="text" class="input" id="cfg-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." />
+    </div>
+    <div style="display:flex; justify-content:space-between; margin-top:14px;">
+      <button class="btn btn-danger" onclick="disconnectCloud()">Отключить (локально)</button>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-outline" onclick="closeModal('cloud-modal')">Отмена</button>
+        <button class="btn btn-primary" onclick="saveCloudConfig()">Подключить</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- WHATSAPP MODAL -->
+<div class="modal-bg" id="wa-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>💬 Отправка в WhatsApp</h3>
+      <button class="close-btn" onclick="closeModal('wa-modal')">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Получатель</label>
+      <div id="wa-recipient-info" style="font-weight:600; font-size:14px;"></div>
+    </div>
+    <div class="form-group">
+      <label>Номер телефона</label>
+      <input type="text" class="input" id="wa-phone" placeholder="+7 7XX XXX XX XX" />
+    </div>
+    <div class="form-group">
+      <label>Шаблон</label>
+      <select class="select" id="wa-template-select" onchange="applyWaTemplate()"></select>
+    </div>
+    <div class="form-group">
+      <label>Текст сообщения</label>
+      <textarea class="textarea" id="wa-message" rows="7"></textarea>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+      <button class="btn btn-outline" onclick="copyWaText()">📋 Копировать</button>
+      <button class="btn btn-wa" onclick="sendWhatsApp()">Открыть WhatsApp →</button>
+    </div>
+  </div>
+</div>
+
+<!-- TENANT MODAL -->
+<div class="modal-bg" id="tenant-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="tenant-modal-title">Редактировать арендатора</h3>
+      <button class="close-btn" onclick="closeModal('tenant-modal')">✕</button>
+    </div>
+    <input type="hidden" id="t-id" />
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Этаж</label>
+        <select class="select" id="t-floor">
+          <option>1 этаж</option><option>1 этаж (СГ)</option><option>2 этаж</option>
+          <option>3 этаж</option><option>4 этаж</option><option>Улица</option>
+          <option>Крыша</option><option>Прочее</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Бутик</label><input type="text" class="input" id="t-boutique" /></div>
+      <div class="form-group"><label>Бренд / Профиль</label><input type="text" class="input" id="t-brand" /></div>
+      <div class="form-group"><label>Юрлицо (ИП / ТОО)</label><input type="text" class="input" id="t-legal" /></div>
+      <div class="form-group"><label>Площадь (м²)</label><input type="number" step="0.1" class="input" id="t-area" /></div>
+      <div class="form-group"><label>Аренда / мес (₸)</label><input type="number" class="input" id="t-rent" /></div>
+      <div class="form-group"><label>Сальдо ДЗ (₸)</label><input type="number" class="input" id="t-debt" /></div>
+      <div class="form-group"><label>Гарантийный взнос (₸)</label><input type="number" class="input" id="t-deposit" /></div>
+      <div class="form-group"><label>Телефон (WhatsApp)</label><input type="text" class="input" id="t-phone" /></div>
+      <div class="form-group"><label>Контактное лицо</label><input type="text" class="input" id="t-contact" /></div>
+      <div class="form-group">
+        <label>Статус оплаты</label>
+        <select class="select" id="t-payStatus">
+          <option value="paid">Оплачено / Аванс</option>
+          <option value="pending">Небольшой остаток</option>
+          <option value="overdue">Просрочка / Долг</option>
+          <option value="free">Свободное помещение</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Примечание</label><input type="text" class="input" id="t-note" /></div>
+    </div>
+    <div style="display:flex; justify-content:space-between; margin-top:14px;">
+      <button class="btn btn-danger" id="t-delete-btn" onclick="deleteTenant()">Удалить</button>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-outline" onclick="closeModal('tenant-modal')">Отмена</button>
+        <button class="btn btn-primary" onclick="saveTenant()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LEAD MODAL -->
+<div class="modal-bg" id="lead-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Новый лид</h3>
+      <button class="close-btn" onclick="closeModal('lead-modal')">✕</button>
+    </div>
+    <div class="form-grid">
+      <div class="form-group"><label>Бренд / Ниша</label><input type="text" class="input" id="l-brand" /></div>
+      <div class="form-group"><label>Контактное лицо</label><input type="text" class="input" id="l-contact" /></div>
+      <div class="form-group"><label>Телефон (WhatsApp)</label><input type="text" class="input" id="l-phone" /></div>
+      <div class="form-group">
+        <label>Источник</label>
+        <select class="select" id="l-source">
+          <option>Крыша.кз</option><option>OLX</option><option>2ГИС (холодный)</option><option>Входящий звонок</option><option>Рекомендация</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Нужная площадь (м²)</label><input type="text" class="input" id="l-area" /></div>
+      <div class="form-group"><label>Бюджет / мес (₸)</label><input type="number" class="input" id="l-budget" /></div>
+      <div class="form-group full"><label>Комментарий</label><textarea class="textarea" id="l-note" rows="3"></textarea></div>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+      <button class="btn btn-outline" onclick="closeModal('lead-modal')">Отмена</button>
+      <button class="btn btn-primary" onclick="saveLead()">Добавить лид</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// === ВСТАВЬТЕ ВАШИ КЛЮЧИ SUPABASE СЮДА ПЕРЕД ПУБЛИКАЦИЕЙ НА GITHUB PAGES ===
+const HARDCODED_SUPABASE_URL = 'https://tqrajvuiwdzxgriijteg.supabase.co';
+const HARDCODED_SUPABASE_ANON_KEY = 'sb_publishable_Vd2itzmc0XwOz_LSG_oAbQ_n0UVUxgI';
+
+const DEFAULT_TENANTS = [{"id": 1, "floor": "1 этаж", "boutique": "А1", "brand": "сотовые аксесс", "legal": "Даниал ИП (сотов.акс) 6,6кв.м.", "area": 6.6, "rent": 885784, "debt": 130434, "deposit": 1000000, "phone": "+7 775 480 89 89", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 2, "floor": "1 этаж", "boutique": "A2", "brand": "Шапки", "legal": "НУРСУЛТАНОВА Б.К. ИП", "area": 15.0, "rent": 484000, "debt": -5955, "deposit": 400000, "phone": "+7 776 113 55 60", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 3, "floor": "1 этаж", "boutique": "A-2/1", "brand": "Pure parfume", "legal": "BELLAS ТОО", "area": 28.0, "rent": 990000, "debt": 0, "deposit": 2700000, "phone": "+7 776 999 51 90", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 4, "floor": "1 этаж", "boutique": "А3", "brand": "Цветная аптека", "legal": "Витайм ТОО", "area": 55.0, "rent": 1965040, "debt": -48690, "deposit": 1150000, "phone": "+7 771 374 71 17", "contact": "зав аптеки Зарина", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 5, "floor": "1 этаж", "boutique": "А4", "brand": "Лэтуаль", "legal": "AlkorKazakhstanLtd ЧК ЛЭТУАЛЬ", "area": 330.0, "rent": 3274425, "debt": 0, "deposit": 3274425, "phone": "+7 701 344 06 14", "contact": "Жазира дир", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 6, "floor": "1 этаж", "boutique": "A5", "brand": "Zhanna cosmetics", "legal": "KELO ИП", "area": 190.0, "rent": 3800000, "debt": 0, "deposit": 7600000, "phone": "+7 701 649 99 93", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 7, "floor": "1 этаж", "boutique": "А6", "brand": "Cossmart", "legal": "РТС-Розничная Торговая Сеть ТОО", "area": 117.0, "rent": 2380950, "debt": -2619045, "deposit": 2223000, "phone": "+7 707 333 92 86", "contact": "Анель дир", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 8, "floor": "1 этаж", "boutique": "А7", "brand": "ломбард", "legal": "Биринши Lombard (Бірінші ломбард) ТОО", "area": 11.0, "rent": 563679, "debt": 14258, "deposit": 1155000, "phone": "+7 747 588 53 61", "contact": "", "status": "occupied", "payStatus": "pending", "note": ""}, {"id": 9, "floor": "1 этаж", "boutique": "A7/1", "brand": "бижутерия", "legal": "Sendi ИП", "area": 10.0, "rent": 363000, "debt": 0, "deposit": 900000, "phone": "+7 701 340 67 80", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 10, "floor": "1 этаж", "boutique": "А8", "brand": "посуда Fissman", "legal": "Посуда Долголетия ТОО (быв Фиссман)", "area": 72.0, "rent": 1210018, "debt": -8777, "deposit": 1100000, "phone": "+7 700 738 88 77", "contact": "Светлана", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 11, "floor": "1 этаж", "boutique": "А9", "brand": "Asyg toys", "legal": "Bai Bol Corporation ТОО", "area": 72.0, "rent": 1100000, "debt": 873669, "deposit": 500000, "phone": "+7 707 772 27 22", "contact": "Бердыулы", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 12, "floor": "1 этаж", "boutique": "А10", "brand": "кафе-кондитерская", "legal": "TapTatti Retail ТОО (Тап Татты)", "area": 72.0, "rent": 1355239, "debt": 0, "deposit": 2240064, "phone": "+7 778 597 41 97", "contact": "Админ", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 13, "floor": "1 этаж", "boutique": "А11", "brand": "мясной магазин", "legal": "Bizdin Et ИП (мясной отдел)", "area": 37.0, "rent": 400000, "debt": 0, "deposit": 1200000, "phone": "+7 701 994 65 43", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 14, "floor": "1 этаж", "boutique": "A13", "brand": "полиграфия", "legal": "Мино ИП", "area": 12.0, "rent": 300000, "debt": 150501, "deposit": 900000, "phone": "+7 778 555 95 24", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 15, "floor": "1 этаж", "boutique": "А14", "brand": "химчистка", "legal": "Химчистка ИП", "area": 12.0, "rent": 484000, "debt": 0, "deposit": 1200000, "phone": "+7 775 468 28 42", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 16, "floor": "1 этаж", "boutique": "A15", "brand": "SMALL супермаркет", "legal": "Скиф Трейд ТОО", "area": 1319.0, "rent": 6495277, "debt": -4064742, "deposit": 9000000, "phone": "+7 771 501 07 08", "contact": "бухгалтерия", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 17, "floor": "1 этаж", "boutique": "A16", "brand": "морепродукты", "legal": "KHAN FISH ИП (12кв.м,1эт)", "area": 12.0, "rent": 400000, "debt": 0, "deposit": 400000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 18, "floor": "1 этаж", "boutique": "А17", "brand": "сухофрукты", "legal": "Толганай ИП (сухофрукты)", "area": 12.0, "rent": 532411, "debt": 15440, "deposit": 1200000, "phone": "+7 776 355 95 15", "contact": "", "status": "occupied", "payStatus": "pending", "note": ""}, {"id": 19, "floor": "1 этаж", "boutique": "A18", "brand": "косметика", "legal": "Aiym ИП", "area": 10.0, "rent": 500000, "debt": -13169, "deposit": 1100000, "phone": "+7 707 600 51 70", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 20, "floor": "1 этаж", "boutique": "А19", "brand": "MISKBAR духи на розлив", "legal": "MISKBAR ИП (островок парфюма)", "area": 15.0, "rent": 798600, "debt": 0, "deposit": 1260000, "phone": "+7 702 159 99 32", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 21, "floor": "1 этаж", "boutique": "А20", "brand": "ломбард", "legal": "Бөлім -Ломбард 1", "area": 25.0, "rent": 1171280, "debt": -1197577, "deposit": 3194400, "phone": "+7 771 085 33 23", "contact": "Авр", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 22, "floor": "1 этаж", "boutique": "A21", "brand": "кулинария", "legal": "ДАНАБАЕВ ИП (25кв.м,1эт)", "area": 25.0, "rent": 500000, "debt": 0, "deposit": 500000, "phone": "+7 771 111 99 95", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 23, "floor": "1 этаж", "boutique": "А22", "brand": "Royal Coffee", "legal": "Тулеуов ИП аптека Royal Cofee", "area": 25.0, "rent": 831875, "debt": 0, "deposit": 1375000, "phone": "+7 775 756 15 12", "contact": "упр", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 24, "floor": "1 этаж", "boutique": "А23", "brand": "zebra coffee", "legal": "ЕРНУР ИП (Zebra Coffe)", "area": 120.0, "rent": 1760000, "debt": -256366, "deposit": 3200000, "phone": "+7 708 725 44 67", "contact": "бухгл", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 25, "floor": "1 этаж", "boutique": "А25-А27", "brand": "оптика", "legal": "Нади ИП", "area": 64.0, "rent": 1400000, "debt": 3590407, "deposit": 1400000, "phone": "+7 707 900 81 57", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 26, "floor": "1 этаж", "boutique": "A28", "brand": "Шапки", "legal": "Пернебаева А.Н. (Шапки/очки 1эт)", "area": 15.2, "rent": 484000, "debt": 0, "deposit": 800000, "phone": "+7 747 960 65 91", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 27, "floor": "1 этаж", "boutique": "A29", "brand": "бижутерия", "legal": "888 ИП (10кв.м,1эт)", "area": 11.3, "rent": 350000, "debt": 717197, "deposit": 880000, "phone": "+7 747 720 15 55", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 28, "floor": "1 этаж", "boutique": "A30", "brand": "voyage", "legal": "Макашева Г.Н ИП", "area": 10.0, "rent": 363000, "debt": 383286, "deposit": 600000, "phone": "+7 701 235 68 89", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 29, "floor": "1 этаж", "boutique": "А31", "brand": "сумки", "legal": "Муздубаева Ш.Н. ИП", "area": 20.0, "rent": 605000, "debt": 0, "deposit": 1500000, "phone": "+7 701 516 87 13", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 30, "floor": "1 этаж", "boutique": "А32", "brand": "островок, духи", "legal": "Nur ИП DORO (парфюм на разл) 1 эт 4кв", "area": 4.0, "rent": 585640, "debt": 8546, "deposit": 0, "phone": "+7 702 777 97 77", "contact": "", "status": "occupied", "payStatus": "pending", "note": ""}, {"id": 31, "floor": "1 этаж", "boutique": "A33", "brand": "сот. аксесс", "legal": "ЯКОВЕНКО ИП", "area": 3.0, "rent": 484000, "debt": 0, "deposit": 1200000, "phone": "+7 776 743 13 39", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 32, "floor": "1 этаж", "boutique": "А34", "brand": "glo", "legal": "БРИТИШ АМЕРИКАН ТОБАККО КАЗАХСТАН ТРЕЙДИНГ ТОО", "area": 2.0, "rent": 439230, "debt": 119790, "deposit": 200000, "phone": "+7 708 377 18 62", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 33, "floor": "1 этаж", "boutique": "A35", "brand": "Ploom", "legal": "Эраунд Групп ТОО (Ploom система наг.табака)", "area": 2.0, "rent": 605000, "debt": 100, "deposit": 1000000, "phone": "+7 701 357 91 64", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 34, "floor": "1 этаж", "boutique": "А37", "brand": "островок", "legal": "Сәтті Жұлдыз", "area": 2.3, "rent": 421080, "debt": -204469, "deposit": 900000, "phone": "+7 708 760 94 46", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 35, "floor": "1 этаж", "boutique": "A38", "brand": "сотовые аксесс", "legal": "Атош ИП", "area": 0, "rent": 885781, "debt": 0, "deposit": 1000000, "phone": "+7 775 480 89 89", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 36, "floor": "1 этаж", "boutique": "A39", "brand": "сотовые аксесс", "legal": "ДД ИП (3,2кв,1эт)", "area": 3.2, "rent": 440000, "debt": 459144, "deposit": 0, "phone": "+7 706 706 25 01", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 37, "floor": "1 этаж", "boutique": "A40", "brand": "островок", "legal": "Home Credit Bank АО", "area": 6.0, "rent": 200000, "debt": 206084, "deposit": 400000, "phone": "+7 747 607 69 79", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 38, "floor": "1 этаж", "boutique": "А15/1", "brand": "Eco land", "legal": "Гала-Косметик и К", "area": 17.0, "rent": 693000, "debt": 0, "deposit": 1100000, "phone": "+7 771 975 12 59", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 39, "floor": "1 этаж", "boutique": "—", "brand": "AiPan ИП (5кв.м,1эт)", "legal": "AiPan ИП (5кв.м,1эт)", "area": 5.0, "rent": 400000, "debt": 400000, "deposit": 500000, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 40, "floor": "1 этаж", "boutique": "банкомат", "brand": "банкомат", "legal": "Bereke Bank", "area": 0, "rent": 112000, "debt": 224000, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 41, "floor": "1 этаж", "boutique": "банкомат", "brand": "банкомат", "legal": "Столичный филиал АО \"Alatau City Bank\"", "area": 1.0, "rent": 50000, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 42, "floor": "1 этаж", "boutique": "терминал", "brand": "терминал kiwi", "legal": "Cash Invest ТОО (быв Nurplat, терминал)", "area": 1.0, "rent": 71995, "debt": -6935, "deposit": 140000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 43, "floor": "1 этаж", "boutique": "банк/т", "brand": "банкомат", "legal": "Народный банк Казахстана АО", "area": 2.0, "rent": 79000, "debt": -60575, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 44, "floor": "1 этаж", "boutique": "кофеаппарат", "brand": "кофе аппарат", "legal": "Бельдеубаева ИП", "area": 1.0, "rent": 60500, "debt": 65579, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 45, "floor": "1 этаж", "boutique": "банкомат", "brand": "банкомат", "legal": "Банк ЦентрКредит ДБ АО", "area": 1.0, "rent": 50000, "debt": 100000, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 46, "floor": "1 этаж", "boutique": "Банкомат", "brand": "терминал", "legal": "Филиал АО Каспи банк", "area": 2.0, "rent": 40000, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 47, "floor": "1 этаж", "boutique": "—", "brand": "Куттыходжаева Г.Е. ИП (3,75кв.м,1эт)", "legal": "Куттыходжаева Г.Е. ИП (3,75кв.м,1эт)", "area": 3.75, "rent": 250000, "debt": 0, "deposit": 250000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 48, "floor": "1 этаж", "boutique": "постамат", "brand": "постамат", "legal": "Каспи Магазин ТОО (Жаннур, постамат)", "area": 3.41, "rent": 60000, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 49, "floor": "1 этаж", "boutique": "Банкомат", "brand": "банкомат", "legal": "Фридом Банк Казахстан (банкомат-Freedom)", "area": 0, "rent": 200000, "debt": 0, "deposit": 600000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 50, "floor": "1 этаж", "boutique": "Банкомат", "brand": "картомат", "legal": "Фридом Банк Казахстан (банкомат-Freedom)", "area": 0, "rent": 0, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 51, "floor": "1 этаж (СГ)", "boutique": "—", "brand": "кожанные аксессуары (ремни) ZAF", "legal": "Кучер Е.А.", "area": 4.0, "rent": 188714, "debt": 0, "deposit": 141783, "phone": "+7 775 201 51 75", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 52, "floor": "1 этаж (СГ)", "boutique": "—", "brand": "фильтры аквафор", "legal": "Иманбаев Каирбек Мухаметжанович", "area": 4.0, "rent": 128615, "debt": 0, "deposit": 6600, "phone": "+7 775 333 30 11", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 53, "floor": "1 этаж (СГ)", "boutique": "А/01", "brand": "ремонт часов", "legal": "Абилов Руслан Эдигизович ИП", "area": 12.0, "rent": 230596, "debt": 190579, "deposit": 0, "phone": "+7 747 475 76 70", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 54, "floor": "2 этаж", "boutique": "В1", "brand": "Fix Price", "legal": "Бэст Прайс Казахстан ТОО (Fix Price 1эт)", "area": 243.7, "rent": 1999200, "debt": 1999200, "deposit": 0, "phone": "+7 747 626 27 14", "contact": "Ерхан зав", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 55, "floor": "2 этаж", "boutique": "B2", "brand": "kinstone", "legal": "Белкин ИП (муж.одежда, 205кв)", "area": 205.0, "rent": 2150000, "debt": -600000, "deposit": 2500000, "phone": "+7 777 412 66 98", "contact": "Максим админ мг", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 56, "floor": "2 этаж", "boutique": "B3", "brand": "Мужская одежда", "legal": "Львова Валентина Николаевна Ж", "area": 40.0, "rent": 1331000, "debt": 0, "deposit": 176198, "phone": "+7 701 270 53 39", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 57, "floor": "2 этаж", "boutique": "В4", "brand": "City Man Мужская одежда", "legal": "Жетписбаев О.К. (мужс.одежда)", "area": 115.0, "rent": 2795120, "debt": 0, "deposit": 6300000, "phone": "+7 701 501 77 01", "contact": "Айгуль", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 58, "floor": "2 этаж", "boutique": "В5", "brand": "LIETTA Обувь", "legal": "Волкова Оксана Борисовна ИП", "area": 75.0, "rent": 1730367, "debt": 0, "deposit": 1419499, "phone": "+7 701 544 62 62", "contact": "Оксана", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 59, "floor": "2 этаж", "boutique": "В6", "brand": "Paul Beker мужская одежда", "legal": "Айрапетян К.Ж. ИП", "area": 75.0, "rent": 1573061, "debt": 1519182, "deposit": 753030, "phone": "+7 701 315 93 82", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 60, "floor": "2 этаж", "boutique": "B7", "brand": "TORRE Женская обувь", "legal": "Бекмухамбетова ИП", "area": 95.0, "rent": 1200000, "debt": -355468, "deposit": 0, "phone": "+7 701 729 58 98", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 61, "floor": "2 этаж", "boutique": "B8", "brand": "женская одежда", "legal": "Дильназ ИП (20кв.м,2эт)", "area": 20.0, "rent": 400000, "debt": 0, "deposit": 400000, "phone": "+7 778 616 21 11", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 62, "floor": "2 этаж", "boutique": "B10", "brand": "мужское белье", "legal": "Щербинина И.Б. ИП (одежда)", "area": 25.0, "rent": 699930, "debt": 0, "deposit": 833782, "phone": "+7 701 721 21 23", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 63, "floor": "2 этаж", "boutique": "B11", "brand": "Ювелирные изделия", "legal": "Артеменко Ирина Аркадьевна ИП бут 254", "area": 44.0, "rent": 1464100, "debt": -27970, "deposit": 1300000, "phone": "+7 707 903 24 37", "contact": "Дина", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 64, "floor": "2 этаж", "boutique": "B12", "brand": "Золото Москвы", "legal": "Мазурова Вероника Игоревна ИП", "area": 70.7, "rent": 2196150, "debt": -2414878, "deposit": 3180720, "phone": "+7 701 109 48 27", "contact": "Гаухар упр", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 65, "floor": "2 этаж", "boutique": "B13", "brand": "Ювелирные изделия", "legal": "Аргента ТОО (Жаннур)", "area": 74.0, "rent": 2428649, "debt": 0, "deposit": 3146000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 66, "floor": "2 этаж", "boutique": "B13", "brand": "Ювелирные изделия", "legal": "Аргента ТОО (Жаннур)", "area": 74.0, "rent": 0, "debt": 0, "deposit": 0, "phone": "+7 701 571 24 04", "contact": "Шафкат", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 67, "floor": "2 этаж", "boutique": "B14", "brand": "Ювелирные изделия", "legal": "ДН Казахстан ТОО (юв.изд.72 м, бут 257)", "area": 72.0, "rent": 1250000, "debt": 408139, "deposit": 3146000, "phone": "+7 777 030 30 40", "contact": "Сания", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 68, "floor": "2 этаж", "boutique": "B15", "brand": "COSSMO", "legal": "Рахимов ИП (COSSMO)", "area": 110.0, "rent": 1200000, "debt": 423210, "deposit": 0, "phone": "+7 700 555 22 58", "contact": "Канат рук", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 69, "floor": "2 этаж", "boutique": "B16", "brand": "женская обувь", "legal": "Хамулло В.И.ИП Ж", "area": 47.0, "rent": 1246300, "debt": 0, "deposit": 1150000, "phone": "+7 702 318 99 89", "contact": "Валентина", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 70, "floor": "2 этаж", "boutique": "В17", "brand": "мужская одежда", "legal": "Дюсенов Рамил Алемханович (ж)", "area": 46.0, "rent": 1331000, "debt": 701694, "deposit": 470000, "phone": "+7 701 103 88 88", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 71, "floor": "2 этаж", "boutique": "B18", "brand": "женская одежда", "legal": "ДАРЫН ИП (40кв.м,2эт)", "area": 40.0, "rent": 931700, "debt": 3511575, "deposit": 580800, "phone": "+7 701 157 18 79", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 72, "floor": "2 этаж", "boutique": "B19", "brand": "женская одежда", "legal": "Савицкая Лилия Темирбаевна", "area": 20.0, "rent": 665500, "debt": 680, "deposit": 283830, "phone": "+972506804748", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 73, "floor": "2 этаж", "boutique": "B20", "brand": "Женская верхняя одежда", "legal": "Дигимбаева Махабат Жуматаевна (40кв.м,2эт)", "area": 40.0, "rent": 900000, "debt": -31211, "deposit": 0, "phone": "+7 701 999 53 96", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 74, "floor": "2 этаж", "boutique": "B21", "brand": "женская одежда", "legal": "Жакаева А.Ж. ИП (35кв.м,2эт)", "area": 35.0, "rent": 1197900, "debt": 108900, "deposit": 1089000, "phone": "+7 776 000 68 42", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 75, "floor": "2 этаж", "boutique": "B22", "brand": "обувной магазин", "legal": "Respect Retail Group ТОО", "area": 71.0, "rent": 2286900, "debt": 0, "deposit": 5751000, "phone": "+7 701 305 57 67", "contact": "Наталья упр", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 76, "floor": "2 этаж", "boutique": "B23", "brand": "женская одежда", "legal": "Сатыбалдиев ИП (AFINA)", "area": 55.0, "rent": 1210000, "debt": 117501, "deposit": 2200000, "phone": "+7 708 628 28 85", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 77, "floor": "2 этаж", "boutique": "B25", "brand": "mon cheri", "legal": "Адильханова ИП Ж", "area": 74.0, "rent": 2265362, "debt": 379967, "deposit": 0, "phone": "+7 701 535 87 20", "contact": "Акмарал", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 78, "floor": "2 этаж", "boutique": "B26", "brand": "женская одежда", "legal": "Аубакирова ИП", "area": 36.0, "rent": 726000, "debt": 0, "deposit": 450000, "phone": "+7 708 864 99 74", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 79, "floor": "2 этаж", "boutique": "B27", "brand": "женская одежда", "legal": "Ермакова Е. А. ИП", "area": 40.0, "rent": 1331000, "debt": 1031000, "deposit": 720740, "phone": "+7 705 595 79 70", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 80, "floor": "2 этаж", "boutique": "В28", "brand": "Kari", "legal": "КАРИ КЗ ТОО(m)", "area": 487.0, "rent": 3177675, "debt": -263485, "deposit": 2922000, "phone": "+7 747 666 74 80", "contact": "Толкын Директор", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 81, "floor": "2 этаж", "boutique": "—", "brand": "Бауыржанов Г. Б. ИП (40кв.м,2эт)", "legal": "Бауыржанов Г. Б. ИП (40кв.м,2эт)", "area": 40.0, "rent": 750000, "debt": 184646, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 82, "floor": "2 этаж", "boutique": "—", "brand": "Жилстройсбербанк", "legal": "Куанова Алия Жакеновна", "area": 2.0, "rent": 39930, "debt": 1, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 83, "floor": "3 этаж", "boutique": "C1", "brand": "sinsay", "legal": "LPP Kazakhstan (ЛПП Казахстан Sinsay 2эт)", "area": 829.0, "rent": 0, "debt": 0, "deposit": 2366100, "phone": "+7 747 680 86 27", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 84, "floor": "3 этаж", "boutique": "С3", "brand": "Amir gold", "legal": "Турушов ИП", "area": 40.0, "rent": 800000, "debt": 0, "deposit": 300000, "phone": "+7 707 354 50 02", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 85, "floor": "3 этаж", "boutique": "C4", "brand": "текстиль", "legal": "НУР-АЛИ ИП (20кв.м.,3эт)", "area": 20.0, "rent": 200000, "debt": 0, "deposit": 0, "phone": "+7 707 123 85 25", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 86, "floor": "3 этаж", "boutique": "C5", "brand": "детская одежда", "legal": "SAFA ИП (95кв.м.,3эт)", "area": 95.0, "rent": 1425000, "debt": 2380000, "deposit": 1425000, "phone": "+7 701 326 98 73", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 87, "floor": "3 этаж", "boutique": "—", "brand": "КАЖЕНОВА ПАНАР ЗЕЙНЕЛГАБДЕНОВНА ИП (75кв.м,3эт)", "legal": "КАЖЕНОВА ПАНАР ЗЕЙНЕЛГАБДЕНОВНА ИП (75кв.м,3эт)", "area": 75.0, "rent": 2400000, "debt": 1417932, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": "аренда"}, {"id": 88, "floor": "3 этаж", "boutique": "С6", "brand": "КАЖЕНОВА ПАНАР ЗЕЙНЕЛГАБДЕНОВНА ИП (75кв.м,3эт)", "legal": "КАЖЕНОВА ПАНАР ЗЕЙНЕЛГАБДЕНОВНА ИП (75кв.м,3эт)", "area": 75.0, "rent": 0, "debt": 0, "deposit": 0, "phone": "+7 701 285 20 01", "contact": "", "status": "occupied", "payStatus": "paid", "note": "выставка (окт-ноя)"}, {"id": 89, "floor": "3 этаж", "boutique": "—", "brand": "КАЖЕНОВА ПАНАР ЗЕЙНЕЛГАБДЕНОВНА ИП (75кв.м,3эт)", "legal": "КАЖЕНОВА ПАНАР ЗЕЙНЕЛГАБДЕНОВНА ИП (75кв.м,3эт)", "area": 75.0, "rent": 0, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": "выставка (авг)"}, {"id": 90, "floor": "3 этаж", "boutique": "—", "brand": "КАЖЕНОВА ПАНАР ЗЕЙНЕЛГАБДЕНОВНА ИП (75кв.м,3эт)", "legal": "КАЖЕНОВА ПАНАР ЗЕЙНЕЛГАБДЕНОВНА ИП (75кв.м,3эт)", "area": 75.0, "rent": 0, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": "выставка (авг-сент)"}, {"id": 91, "floor": "3 этаж", "boutique": "—", "brand": "Azart men`s ИП (610кв.м,3эт)", "legal": "Azart men`s ИП (610кв.м,3эт)", "area": 610.0, "rent": 1593871, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 92, "floor": "3 этаж", "boutique": "C7", "brand": "Женская одежда", "legal": "Болат ИП", "area": 75.0, "rent": 1125000, "debt": 1244608, "deposit": 489723, "phone": "+7 747 106 46 50", "contact": "Раушан", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 93, "floor": "3 этаж", "boutique": "C8", "brand": "Женская одежда", "legal": "Баймагзумов ИП", "area": 75.0, "rent": 1125000, "debt": 0, "deposit": 0, "phone": "+7 778 100 99 22", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 94, "floor": "3 этаж", "boutique": "C9", "brand": "сумкин двор", "legal": "Омарова ИП (42 кв.м,2эт)", "area": 42.0, "rent": 546000, "debt": 0, "deposit": 546000, "phone": "+7 701 591 60 13", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 95, "floor": "3 этаж", "boutique": "C10", "brand": "Верхняя одежда", "legal": "Бекишева А.К.ИП (бут 344)", "area": 40.0, "rent": 600000, "debt": 0, "deposit": 729222, "phone": "+7 701 413 47 23", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 96, "floor": "3 этаж", "boutique": "C14", "brand": "женская одежда", "legal": "Заришняк ИП", "area": 40.0, "rent": 600000, "debt": 1057601, "deposit": 300000, "phone": "+7 702 696 16 61", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 97, "floor": "3 этаж", "boutique": "C14", "brand": "женская одежда", "legal": "Заришняк ИП", "area": 40.0, "rent": 0, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 98, "floor": "3 этаж", "boutique": "C15", "brand": "мужская одежда", "legal": "Маркова ИП ( Элегант)", "area": 100.0, "rent": 1300000, "debt": 514775, "deposit": 78693, "phone": "+7 702 123 14 11", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 99, "floor": "3 этаж", "boutique": "C15/1", "brand": "ателье", "legal": "Береке 2010 ИП", "area": 10.0, "rent": 100000, "debt": 93717, "deposit": 300000, "phone": "+7 705 252 83 57", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 100, "floor": "3 этаж", "boutique": "C16", "brand": "женская одежда", "legal": "Байжанова ИП , (№379 бут S=76м2))", "area": 77.0, "rent": 1125000, "debt": 1639635, "deposit": 164214, "phone": "+7 702 915 70 05", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 101, "floor": "3 этаж", "boutique": "C17", "brand": "Верхняя одежда", "legal": "Валиева Гульнар ИП, 309", "area": 35.0, "rent": 900000, "debt": 1555464, "deposit": 0, "phone": "+7 701 421 30 61", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 102, "floor": "3 этаж", "boutique": "C24", "brand": "Детская обувь", "legal": "Жапар Б.С. ИП (бут 359)", "area": 18.0, "rent": 600000, "debt": 374454, "deposit": 150000, "phone": "+7 707 362 51 34", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 103, "floor": "3 этаж", "boutique": "C25", "brand": "детская одежда", "legal": "Калашникова ТОО", "area": 57.0, "rent": 855000, "debt": -1688, "deposit": 0, "phone": "+7 701 933 68 33", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 104, "floor": "3 этаж", "boutique": "C26", "brand": "детская обувь", "legal": "ASYLAI ИП", "area": 20.0, "rent": 300000, "debt": 77566, "deposit": 600000, "phone": "+7 701 558 83 27", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 105, "floor": "3 этаж", "boutique": "—", "brand": "NOVA", "legal": "БАЛЫКОВА ИП (NOVA,21кв.м,3эт)", "area": 21.0, "rent": 210000, "debt": 0, "deposit": 252000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 106, "floor": "3 этаж", "boutique": "C27", "brand": "Нижнее белье", "legal": "Какетка ИП", "area": 36.0, "rent": 540000, "debt": 121770, "deposit": 347870, "phone": "+7 701 441 10 19", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 107, "floor": "3 этаж", "boutique": "—", "brand": "БАКИШЕВА РХ ИП (22кв.м,3эт)", "legal": "БАКИШЕВА РХ ИП (22кв.м,3эт)", "area": 22.0, "rent": 220000, "debt": 1, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 108, "floor": "3 этаж", "boutique": "C28", "brand": "женская одежда", "legal": "Данэля ИП (20кв.м,3эт)", "area": 20.0, "rent": 200000, "debt": 0, "deposit": 200000, "phone": "+7 775 127 37 86", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 109, "floor": "3 этаж", "boutique": "C29", "brand": "женская одежда", "legal": "Арапат ИП (35кв.м,3эт)", "area": 35.0, "rent": 350000, "debt": 0, "deposit": 350000, "phone": "+7 708 192 20 19", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 110, "floor": "3 этаж", "boutique": "C30", "brand": "женская одежда", "legal": "Ержанова А.Р. ИП", "area": 30.0, "rent": 450000, "debt": 973743, "deposit": 800000, "phone": "+7 777 883 44 33", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 111, "floor": "3 этаж", "boutique": "—", "brand": "ASSALI ИП (28кв.м,3эт)", "legal": "ASSALI ИП (28кв.м,3эт)", "area": 35.0, "rent": 336000, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 112, "floor": "3 этаж", "boutique": "C31", "brand": "мужская одежда", "legal": "Dina ИП (34кв.м.,3эт)", "area": 34.0, "rent": 510000, "debt": 122066, "deposit": 510000, "phone": "+7 775 101 37 21", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 113, "floor": "4 этаж", "boutique": "D1", "brand": "SMAK", "legal": "Айтжанова ИП", "area": 110.0, "rent": 700000, "debt": 479195, "deposit": 0, "phone": "+7 708 628 28 85", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 114, "floor": "4 этаж", "boutique": "D5", "brand": "суши", "legal": "Maki Maki Astana ИП (Maki Maki,78кв.м,4эт)", "area": 74.0, "rent": 650000, "debt": 0, "deposit": 0, "phone": "+7 707 175 55 86", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 115, "floor": "4 этаж", "boutique": "D6", "brand": "салон красоты", "legal": "НАЗАРБЕКОВА ИП (SAYA Signature studio)", "area": 100.0, "rent": 1000000, "debt": 239032, "deposit": 300000, "phone": "+7 705 762 87 89", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 116, "floor": "4 этаж", "boutique": "D7", "brand": "Degirmen", "legal": "ALTUN ИП (Degirmen,65кв.м,4эт)", "area": 65.0, "rent": 650000, "debt": 650000, "deposit": 650000, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 117, "floor": "4 этаж", "boutique": "F2", "brand": "пиццерия", "legal": "MARGHERITA (МАРГАРИТА) ТОО (FOCACCIA)", "area": 25.0, "rent": 440000, "debt": 0, "deposit": 400000, "phone": "+7 778 188 85 56", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 118, "floor": "4 этаж", "boutique": "F-3", "brand": "WEDRINK, напитки", "legal": "Альтаир ИП", "area": 37.5, "rent": 0, "debt": 0, "deposit": 0, "phone": "+7 707 595 95 91", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 119, "floor": "4 этаж", "boutique": "F-4", "brand": "Salam bro фаст фуд", "legal": "Анара ИП (Салам бро)", "area": 25.0, "rent": 484000, "debt": 228217, "deposit": 400000, "phone": "+7 708 942 52 62", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 120, "floor": "4 этаж", "boutique": "F5", "brand": "суши", "legal": "Айка ИП (Bambushi,25кв.м,4эт)", "area": 25.0, "rent": 300000, "debt": 286545, "deposit": 0, "phone": "+7 700 252 36 65", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 121, "floor": "4 этаж", "boutique": "F-6", "brand": "Tasty общепит", "legal": "Толенова ИП", "area": 53.85, "rent": 665500, "debt": 1852136, "deposit": 1000000, "phone": "+7 747 647 41 86", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 122, "floor": "4 этаж", "boutique": "остров", "brand": "хватайка", "legal": "РЕЙХЕРТ РОМАН ВАЛЕРЬЕВИЧ ИП", "area": 1.0, "rent": 73205, "debt": 168038, "deposit": 100000, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 123, "floor": "4 этаж", "boutique": "остров", "brand": "массажные кресла", "legal": "Нуралы ИП (массаж.кресла)", "area": 2.0, "rent": 159720, "debt": 1825, "deposit": 160000, "phone": "", "contact": "", "status": "occupied", "payStatus": "pending", "note": ""}, {"id": 124, "floor": "4 этаж", "boutique": "—", "brand": "like фото", "legal": "Тугелбаев ИП", "area": 2.0, "rent": 110000, "debt": 117712, "deposit": 300000, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 125, "floor": "4 этаж", "boutique": "—", "brand": "Жапаров ИП (Хватайка,1кв.м,4эт)", "legal": "Жапаров ИП (Хватайка,1кв.м,4эт)", "area": 1.0, "rent": 0, "debt": 359240, "deposit": 195000, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 126, "floor": "4 этаж", "boutique": "—", "brand": "хватайка", "legal": "АЙТАНОВ ИП (Хватайка)", "area": 0, "rent": 50000, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 127, "floor": "4 этаж", "boutique": "—", "brand": "машинка", "legal": "Лила ИП (детские машинки)", "area": 0, "rent": 0, "debt": 19104, "deposit": 0, "phone": "+7 707 187 41 27", "contact": "", "status": "occupied", "payStatus": "pending", "note": ""}, {"id": 128, "floor": "4 этаж", "boutique": "—", "brand": "Кадырова ИП (25кв.м,4эт)", "legal": "Кадырова ИП (25кв.м,4эт)", "area": 25.0, "rent": 400000, "debt": 1022125, "deposit": 400000, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 129, "floor": "4 этаж", "boutique": "—", "brand": "сладкая вата", "legal": "Проскурякова ИП", "area": 6.0, "rent": 200000, "debt": 0, "deposit": 200000, "phone": "+7 776 459 66 72", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 130, "floor": "4 этаж", "boutique": "—", "brand": "KAD trade ИП (76кв.м,4эт)", "legal": "KAD trade ИП (76кв.м,4эт)", "area": 76.0, "rent": 377548, "debt": 0, "deposit": 532000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 131, "floor": "Крыша", "boutique": "—", "brand": "Freedom Telecom Operations ТОО", "legal": "Freedom Telecom Operations ТОО", "area": 1.0, "rent": 55000, "debt": 0, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 132, "floor": "Улица", "boutique": "Bibigon", "brand": "фастфуд", "legal": "АЛЕКСИЯ ИП", "area": 12.0, "rent": 1414770, "debt": 0, "deposit": 3188811, "phone": "+7 705 585 55 88", "contact": "Ержан", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 133, "floor": "Улица", "boutique": "Овощи", "brand": "овощи", "legal": "Тойчу Кызы Аймончок ИП", "area": 9.0, "rent": 744056, "debt": -19637, "deposit": 0, "phone": "+7 700 284 80 24", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 134, "floor": "Улица", "boutique": "цветоч./улица", "brand": "цветы павильон", "legal": "Толешова ИП", "area": 30.0, "rent": 547573, "debt": -224, "deposit": 1234200, "phone": "+7 707 536 04 07", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 135, "floor": "Улица", "boutique": "—", "brand": "Алимкулов ИП (мороженое)", "legal": "Алимкулов ИП (мороженое)", "area": 0, "rent": 1600000, "debt": 0, "deposit": 1200000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 136, "floor": "Улица", "boutique": "—", "brand": "шашлычок", "legal": "NUR ИП", "area": 165.0, "rent": 998250, "debt": 181500, "deposit": 2500000, "phone": "+7 702 751 68 80", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}, {"id": 137, "floor": "4 этаж", "boutique": "—", "brand": "FIRDAUS ИП (Wedrink,25кв.м,4эт)", "legal": "FIRDAUS ИП (Wedrink,25кв.м,4эт)", "area": 25.0, "rent": 429300, "debt": 202297, "deposit": 450000, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": "за Альтаир ИП"}, {"id": 138, "floor": "Прочее", "boutique": "—", "brand": "Пуховый Мир ТОО", "legal": "Пуховый Мир ТОО", "area": 0, "rent": 310000, "debt": 310000, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": "выставка"}, {"id": 139, "floor": "3 этаж", "boutique": "—", "brand": "Zarina Temirkhanova ИП 26кв 3эт", "legal": "Zarina Temirkhanova ИП 26кв 3эт", "area": 26.0, "rent": 260000, "debt": 0, "deposit": 325000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 140, "floor": "Прочее", "boutique": "—", "brand": "Мәсімхан ИП", "legal": "Мәсімхан ИП", "area": 0, "rent": 300000, "debt": 0, "deposit": 400000, "phone": "", "contact": "", "status": "occupied", "payStatus": "paid", "note": ""}, {"id": 141, "floor": "Прочее", "boutique": "—", "brand": "НУРПЕИСОВ ИП (Uma-Kids)", "legal": "НУРПЕИСОВ ИП (Uma-Kids)", "area": 0, "rent": 550000, "debt": 3279577, "deposit": 0, "phone": "", "contact": "", "status": "occupied", "payStatus": "overdue", "note": ""}];
+
+const DEFAULT_LEADS = [
+  { id: 101, stage: 'new', brand: 'Кофейня Take&Go', contact: 'Аскар', phone: '+7 701 555 12 34', source: 'Крыша.кз', area: '15-25 м²', budget: 550000, note: 'Ищут островок на 1 этаже возле входа' },
+  { id: 102, stage: 'showing', brand: 'Детская одежда MiniMe', contact: 'Динара', phone: '+7 777 412 88 90', source: 'OLX', area: '45 м²', budget: 750000, note: 'Показ назначен на 15:00, смотрят 3 этаж' },
+  { id: 103, stage: 'negotiation', brand: 'Магазин гаджетов TechZone', contact: 'Руслан', phone: '+7 705 331 09 11', source: '2ГИС (холодный)', area: '35 м²', budget: 900000, note: 'Согласовывают ставку и каникулы 2 недели' },
+  { id: 104, stage: 'contract', brand: 'Выставка текстиля (декабрь)', contact: 'Елена', phone: '+7 747 908 44 21', source: 'Входящий звонок', area: '60 м²', budget: 450000, note: 'Готовим договор на 2 недели в декабре' }
+];
+
+const DEFAULT_TEMPLATES = [
+  {
+    id: 'debt',
+    name: 'Напоминание о задолженности (ДЗ)',
+    text: 'Здравствуйте{контакт}! Беспокоит администрация ТРЦ «Жаннур».\n\nПо вашему бутику {бутик} ({бренд}, {юрлицо}) на 16.11.2026 числится задолженность в размере {долг} ₸.\n\nПросим произвести оплату в ближайшее время и направить квитанцию в ответном сообщении. Спасибо!'
+  },
+  {
+    id: 'rent_bill',
+    name: 'Напоминание об аренде за декабрь',
+    text: 'Добрый день{контакт}! Администрация ТРЦ «Жаннур».\n\nНапоминаем о предстоящей оплате аренды за декабрь по бутику {бутик} ({бренд}, {площадь} м²).\nЕжемесячная арендная плата: {аренда} ₸.\n\nПри возникновении вопросов — напишите нам сюда.'
+  },
+  {
+    id: 'general',
+    name: 'Операционное уведомление (администрация)',
+    text: 'Здравствуйте{контакт}! Администрация ТРЦ «Жаннур» по бутику {бутик} ({бренд}, {этаж}).\n\nПросим связаться с администратором по рабочему вопросу.'
+  },
+  {
+    id: 'lead_kp',
+    name: 'Лид: Приглашение на показ / КП',
+    text: 'Здравствуйте{контакт}! Спасибо за обращение в ТРЦ «Жаннур» (Астана) по размещению «{бренд}».\n\nУ нас есть подходящие площади ({площадь}). Подскажите, когда вам удобно подъехать на просмотр?'
+  }
+];
+
+const STAGES = [
+  { id: 'new', title: '🆕 Новые заявки' },
+  { id: 'showing', title: '👀 Показ' },
+  { id: 'negotiation', title: '🤝 Согласование' },
+  { id: 'contract', title: '📄 Договор' },
+  { id: 'won', title: '✅ Заезд' }
+];
+
+let sb = null;
+let isCloud = false;
+let currentUser = null;
+let currentWaCtx = null;
+
+let state = {
+  tenants: JSON.parse(localStorage.getItem('zhannur_tenants_v2') || 'null') || JSON.parse(JSON.stringify(DEFAULT_TENANTS)),
+  leads: JSON.parse(localStorage.getItem('zhannur_leads_v2') || 'null') || JSON.parse(JSON.stringify(DEFAULT_LEADS)),
+  templates: JSON.parse(localStorage.getItem('zhannur_tpl_v2') || 'null') || JSON.parse(JSON.stringify(DEFAULT_TEMPLATES))
+};
+
+function getCloudConfig() {
+  return {
+    url: HARDCODED_SUPABASE_URL || localStorage.getItem('zhannur_sb_url') || '',
+    key: HARDCODED_SUPABASE_ANON_KEY || localStorage.getItem('zhannur_sb_key') || ''
+  };
+}
+
+async function initApp() {
+  const cfg = getCloudConfig();
+  if (cfg.url && cfg.key && window.supabase) {
+    try {
+      sb = window.supabase.createClient(cfg.url, cfg.key);
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) {
+        document.getElementById('auth-screen').classList.add('open');
+        return;
+      }
+      await onSignedIn(session.user);
+      return;
+    } catch (e) {
+      console.error('Supabase init error:', e);
+      showToast('Ошибка Supabase — включён локальный режим');
+    }
+  }
+  setSyncUI(false);
+  refreshAllUI();
+}
+
+async function onSignedIn(user) {
+  currentUser = user;
+  isCloud = true;
+  document.getElementById('auth-screen').classList.remove('open');
+  document.getElementById('user-box').style.display = 'block';
+  document.getElementById('u-mail').textContent = user.email;
+  setSyncUI(true);
+
+  // Load role from profiles if exists
+  const { data: prof } = await sb.from('profiles').select('role, full_name').eq('id', user.id).maybeSingle();
+  const roleNames = { admin: 'Администратор', leasing: 'Отдел аренды', accounting: 'Бухгалтерия', viewer: 'Просмотр' };
+  document.getElementById('u-role').textContent = prof ? (roleNames[prof.role] || prof.role) : 'Сотрудник';
+
+  await loadFromCloud();
+  subscribeRealtime();
+}
+
+async function loadFromCloud() {
+  const [tRes, lRes, tplRes] = await Promise.all([
+    sb.from('tenants').select('*').order('id', { ascending: true }),
+    sb.from('leads').select('*').order('id', { ascending: false }),
+    sb.from('wa_templates').select('*').order('sort_order', { ascending: true })
+  ]);
+
+  if (tRes.error) { showToast('Ошибка загрузки tenants: ' + tRes.error.message); return; }
+
+  state.tenants = (tRes.data || []).map(r => ({
+    id: r.id, floor: r.floor, boutique: r.boutique, brand: r.brand, legal: r.legal,
+    area: Number(r.area) || 0, rent: Number(r.rent) || 0, debt: Number(r.debt) || 0,
+    deposit: Number(r.deposit) || 0, phone: r.phone || '', contact: r.contact || '',
+    payStatus: r.pay_status || 'paid', note: r.note || ''
+  }));
+  state.leads = (lRes.data || []).map(r => ({
+    id: r.id, stage: r.stage, brand: r.brand, contact: r.contact || '',
+    phone: r.phone || '', source: r.source || '', area: r.area || '',
+    budget: Number(r.budget) || 0, note: r.note || ''
+  }));
+  if (tplRes.data && tplRes.data.length) {
+    state.templates = tplRes.data;
+  }
+
+  document.getElementById('seed-banner').style.display = state.tenants.length === 0 ? 'flex' : 'none';
+  refreshAllUI();
+}
+
+function subscribeRealtime() {
+  sb.channel('zhannur-realtime')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tenants' }, () => loadFromCloud())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, () => loadFromCloud())
+    .subscribe();
+}
+
+async function seedCloudFromDefault() {
+  if (!isCloud) return;
+  showToast('Загружаю 141 арендатора в Supabase...');
+  const tenantRows = DEFAULT_TENANTS.map(t => ({
+    floor: t.floor, boutique: t.boutique, brand: t.brand, legal: t.legal,
+    area: t.area, rent: t.rent, debt: t.debt, deposit: t.deposit || 0,
+    phone: t.phone, contact: t.contact, pay_status: t.payStatus, note: t.note || ''
+  }));
+  const { error: tErr } = await sb.from('tenants').insert(tenantRows);
+  if (tErr) return alert('Ошибка загрузки арендаторов: ' + tErr.message);
+
+  const leadRows = DEFAULT_LEADS.map(l => ({
+    stage: l.stage, brand: l.brand, contact: l.contact, phone: l.phone,
+    source: l.source, area: l.area, budget: l.budget, note: l.note
+  }));
+  await sb.from('leads').insert(leadRows);
+
+  const tplRows = DEFAULT_TEMPLATES.map((tpl, i) => ({
+    id: tpl.id, name: tpl.name, text: tpl.text, sort_order: i
+  }));
+  await sb.from('wa_templates').upsert(tplRows);
+
+  document.getElementById('seed-banner').style.display = 'none';
+  await loadFromCloud();
+  showToast('Готово! База из 141 арендатора в облаке');
+}
+
+async function doLogin() {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-pass').value;
+  const errEl = document.getElementById('auth-err');
+  errEl.style.display = 'none';
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    errEl.textContent = 'Ошибка входа: ' + error.message;
+    errEl.style.display = 'block';
+    return;
+  }
+  await onSignedIn(data.user);
+}
+
+async function doLogout() {
+  if (sb) await sb.auth.signOut();
+  location.reload();
+}
+
+function openCloudSettings() {
+  const cfg = getCloudConfig();
+  document.getElementById('cfg-url').value = cfg.url;
+  document.getElementById('cfg-key').value = cfg.key;
+  document.getElementById('cloud-modal').classList.add('open');
+}
+
+function saveCloudConfig() {
+  const url = document.getElementById('cfg-url').value.trim();
+  const key = document.getElementById('cfg-key').value.trim();
+  if (!url || !key) return alert('Укажите Project URL и Anon Key');
+  localStorage.setItem('zhannur_sb_url', url);
+  localStorage.setItem('zhannur_sb_key', key);
+  closeModal('cloud-modal');
+  location.reload();
+}
+
+function disconnectCloud() {
+  localStorage.removeItem('zhannur_sb_url');
+  localStorage.removeItem('zhannur_sb_key');
+  closeModal('cloud-modal');
+  location.reload();
+}
+
+function setSyncUI(cloud) {
+  const pill = document.getElementById('sync-pill');
+  const lbl = document.getElementById('sync-label');
+  if (cloud) {
+    pill.classList.add('cloud');
+    lbl.textContent = 'Supabase • Онлайн';
+  } else {
+    pill.classList.remove('cloud');
+    lbl.textContent = 'Локальный режим';
+  }
+}
+
+function saveLocal() {
+  if (isCloud) return;
+  localStorage.setItem('zhannur_tenants_v2', JSON.stringify(state.tenants));
+  localStorage.setItem('zhannur_leads_v2', JSON.stringify(state.leads));
+  localStorage.setItem('zhannur_tpl_v2', JSON.stringify(state.templates));
+}
+
+function refreshAllUI() {
+  updateBadges();
+  renderDashboard();
+  renderTenants();
+  renderLeads();
+  renderTemplates();
+}
+
+function fmt(n) { return Math.round(Number(n) || 0).toLocaleString('ru-RU'); }
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.style.display = 'none', 2800);
+}
+
+function switchView(id, btn) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + id).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  if (id === 'dashboard') renderDashboard();
+  if (id === 'tenants') renderTenants();
+  if (id === 'leads') renderLeads();
+  if (id === 'templates') renderTemplates();
+}
+
+function updateBadges() {
+  document.getElementById('nav-tenants-cnt').textContent = state.tenants.length;
+  document.getElementById('nav-leads-cnt').textContent = state.leads.length;
+}
+
+function renderDashboard() {
+  const active = state.tenants.filter(t => t.payStatus !== 'free');
+  const totalArea = active.reduce((s, t) => s + (Number(t.area) || 0), 0);
+  const totalRent = active.reduce((s, t) => s + (Number(t.rent) || 0), 0);
+  const totalDebt = active.reduce((s, t) => s + (t.debt > 0 ? t.debt : 0), 0);
+  const overdueCnt = active.filter(t => t.payStatus === 'overdue').length;
+  const withPhone = active.filter(t => t.phone && t.phone.trim()).length;
+
+  document.getElementById('kpi-grid').innerHTML = `
+    <div class="kpi">
+      <div class="kpi-label">Активных арендаторов</div>
+      <div class="kpi-val">${active.length}</div>
+      <div class="kpi-sub">С номером WhatsApp: ${withPhone} (${Math.round(withPhone/Math.max(active.length,1)*100)}%)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Сданная площадь</div>
+      <div class="kpi-val">${totalArea.toLocaleString('ru-RU', {maximumFractionDigits:1})} м²</div>
+      <div class="kpi-sub">Средняя ставка: ${fmt(totalRent / Math.max(totalArea, 1))} ₸/м²</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Ежемесячная аренда</div>
+      <div class="kpi-val">${fmt(totalRent)} ₸</div>
+      <div class="kpi-sub">По действующим договорам</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Дебиторская задолженность</div>
+      <div class="kpi-val" style="color:var(--red);">${fmt(totalDebt)} ₸</div>
+      <div class="kpi-sub">Должников (просрочка): ${overdueCnt}</div>
+    </div>
+  `;
+
+  const byFloor = {};
+  active.forEach(t => {
+    const f = t.floor || 'Прочее';
+    if (!byFloor[f]) byFloor[f] = { cnt: 0, area: 0, rent: 0 };
+    byFloor[f].cnt++;
+    byFloor[f].area += Number(t.area) || 0;
+    byFloor[f].rent += Number(t.rent) || 0;
+  });
+  const maxRent = Math.max(...Object.values(byFloor).map(x => x.rent), 1);
+  const floorOrder = ['1 этаж', '1 этаж (СГ)', '2 этаж', '3 этаж', '4 этаж', 'Улица', 'Крыша', 'Прочее'];
+  const keys = Object.keys(byFloor).sort((a,b) => (floorOrder.indexOf(a)===-1?99:floorOrder.indexOf(a)) - (floorOrder.indexOf(b)===-1?99:floorOrder.indexOf(b)));
+
+  document.getElementById('floor-stats').innerHTML = keys.map(f => {
+    const st = byFloor[f];
+    const pct = Math.max(4, Math.round(st.rent / maxRent * 100));
+    return `
+      <div class="floor-row">
+        <div style="font-weight:600;">${esc(f)}</div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <div class="num" style="color:var(--muted);">${st.cnt} т. • ${st.area.toLocaleString('ru-RU',{maximumFractionDigits:0})} м²</div>
+        <div class="num" style="font-weight:600;">${fmt(st.rent)} ₸</div>
+      </div>
+    `;
+  }).join('') || '<div style="color:var(--muted);">Нет данных</div>';
+
+  const debtors = [...active].filter(t => t.debt > 0).sort((a,b) => b.debt - a.debt).slice(0, 8);
+  document.getElementById('top-debtors').innerHTML = debtors.map(t => `
+    <div class="debtor-item">
+      <div style="min-width:0;">
+        <div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.brand)} <span style="color:var(--muted); font-weight:400;">(${esc(t.boutique)}, ${esc(t.floor)})</span></div>
+        <div style="font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.legal)}</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+        <span class="debt-pos">${fmt(t.debt)} ₸</span>
+        <button class="btn btn-wa btn-sm" onclick="openWaForTenant(${t.id}, 'debt')">💬</button>
+      </div>
+    </div>
+  `).join('') || '<div style="color:var(--muted);">Просрочек нет</div>';
+}
+
+function filterOverdueAndGo() {
+  document.getElementById('f-pay').value = 'overdue';
+  document.getElementById('f-sort').value = 'debt_desc';
+  switchView('tenants', document.querySelectorAll('.nav-btn')[1]);
+}
+
+function populateFloorFilter() {
+  const sel = document.getElementById('f-floor');
+  const cur = sel.value;
+  const floors = [...new Set(state.tenants.map(t => t.floor || 'Прочее'))];
+  const order = ['1 этаж', '1 этаж (СГ)', '2 этаж', '3 этаж', '4 этаж', 'Улица', 'Крыша', 'Прочее'];
+  floors.sort((a,b) => (order.indexOf(a)===-1?99:order.indexOf(a)) - (order.indexOf(b)===-1?99:order.indexOf(b)));
+  sel.innerHTML = '<option value="">Все этажи</option>' + floors.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+  sel.value = cur;
+}
+
+function renderTenants() {
+  populateFloorFilter();
+  const q = document.getElementById('f-search').value.toLowerCase().trim();
+  const fl = document.getElementById('f-floor').value;
+  const pay = document.getElementById('f-pay').value;
+  const ph = document.getElementById('f-phone').value;
+  const sort = document.getElementById('f-sort').value;
+
+  let list = state.tenants.filter(t => {
+    if (fl && t.floor !== fl) return false;
+    if (pay && t.payStatus !== pay) return false;
+    if (ph === 'yes' && (!t.phone || !t.phone.trim())) return false;
+    if (ph === 'no' && t.phone && t.phone.trim()) return false;
+    if (q) {
+      const hay = `${t.brand} ${t.legal} ${t.boutique} ${t.floor} ${t.phone} ${t.contact} ${t.note}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (sort === 'debt_desc') list.sort((a,b) => b.debt - a.debt);
+  if (sort === 'rent_desc') list.sort((a,b) => b.rent - a.rent);
+  if (sort === 'area_desc') list.sort((a,b) => b.area - a.area);
+
+  const sumRent = list.reduce((s,t) => s + (Number(t.rent)||0), 0);
+  const sumArea = list.reduce((s,t) => s + (Number(t.area)||0), 0);
+  const sumDebt = list.reduce((s,t) => s + (t.debt > 0 ? t.debt : 0), 0);
+  document.getElementById('tenants-summary').textContent =
+    `Показано: ${list.length} из ${state.tenants.length} • Площадь: ${sumArea.toLocaleString('ru-RU',{maximumFractionDigits:1})} м² • Аренда: ${fmt(sumRent)} ₸ • ДЗ: ${fmt(sumDebt)} ₸`;
+
+  const statusMap = {
+    paid: ['Оплачено', 'b-paid'],
+    pending: ['Остаток', 'b-pending'],
+    overdue: ['Долг / ДЗ', 'b-overdue'],
+    free: ['Свободно', 'b-free']
+  };
+
+  document.getElementById('tenants-tbody').innerHTML = list.map(t => {
+    const [stLabel, stCls] = statusMap[t.payStatus] || ['Оплачено', 'b-paid'];
+    const debtCls = t.debt > 1000 ? 'debt-pos' : (t.debt < -1000 ? 'debt-neg' : '');
+    return `
+      <tr>
+        <td>
+          <span class="badge b-floor">${esc(t.floor)}</span>
+          <div style="font-weight:600; margin-top:3px;">${esc(t.boutique)}</div>
+        </td>
+        <td>
+          <div class="brand-cell">${esc(t.brand)}</div>
+          <div class="legal-sub" title="${esc(t.legal)}">${esc(t.legal)}</div>
+          ${t.note ? `<div style="font-size:11px; color:var(--amber); margin-top:2px;">• ${esc(t.note)}</div>` : ''}
+        </td>
+        <td class="num">${t.area ? t.area + ' м²' : '—'}</td>
+        <td class="num" style="font-weight:600;">${fmt(t.rent)} ₸</td>
+        <td class="num ${debtCls}">${fmt(t.debt)} ₸</td>
+        <td><button class="badge ${stCls}" onclick="cyclePayStatus(${t.id})">${stLabel}</button></td>
+        <td>
+          <div style="font-weight:500; white-space:nowrap;">${t.phone ? esc(t.phone) : '<span style="color:#cbd5e1;">нет номера</span>'}</div>
+          ${t.contact ? `<div style="font-size:11.5px; color:var(--muted);">${esc(t.contact)}</div>` : ''}
+        </td>
+        <td style="text-align:right; white-space:nowrap;">
+          <button class="btn btn-wa btn-sm" onclick="openWaForTenant(${t.id})">💬 WA</button>
+          <button class="btn btn-outline btn-sm" onclick="openTenantModal(${t.id})">✏️</button>
+        </td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--muted);">Ничего не найдено</td></tr>';
+}
+
+async function cyclePayStatus(id) {
+  const t = state.tenants.find(x => x.id === id);
+  if (!t) return;
+  const order = ['paid', 'pending', 'overdue', 'free'];
+  const nextStatus = order[(order.indexOf(t.payStatus) + 1) % order.length];
+  t.payStatus = nextStatus;
+  if (isCloud) {
+    await sb.from('tenants').update({ pay_status: nextStatus }).eq('id', id);
+  } else {
+    saveLocal();
+  }
+  renderTenants();
+  renderDashboard();
+}
+
+function openTenantModal(id = null) {
+  const isEdit = id !== null;
+  document.getElementById('tenant-modal-title').textContent = isEdit ? 'Редактировать карточку' : 'Добавить арендатора';
+  document.getElementById('t-delete-btn').style.display = isEdit ? 'inline-flex' : 'none';
+  if (isEdit) {
+    const t = state.tenants.find(x => x.id === id);
+    document.getElementById('t-id').value = t.id;
+    document.getElementById('t-floor').value = t.floor;
+    document.getElementById('t-boutique').value = t.boutique;
+    document.getElementById('t-brand').value = t.brand;
+    document.getElementById('t-legal').value = t.legal;
+    document.getElementById('t-area').value = t.area;
+    document.getElementById('t-rent').value = t.rent;
+    document.getElementById('t-debt').value = t.debt;
+    document.getElementById('t-deposit').value = t.deposit || 0;
+    document.getElementById('t-phone').value = t.phone;
+    document.getElementById('t-contact').value = t.contact;
+    document.getElementById('t-payStatus').value = t.payStatus;
+    document.getElementById('t-note').value = t.note || '';
+  } else {
+    document.getElementById('t-id').value = '';
+    document.getElementById('t-floor').value = '1 этаж';
+    ['t-boutique','t-brand','t-legal','t-area','t-rent','t-debt','t-deposit','t-phone','t-contact','t-note'].forEach(i => document.getElementById(i).value = '');
+    document.getElementById('t-payStatus').value = 'paid';
+  }
+  document.getElementById('tenant-modal').classList.add('open');
+}
+
+async function saveTenant() {
+  const idVal = document.getElementById('t-id').value;
+  const payload = {
+    floor: document.getElementById('t-floor').value,
+    boutique: document.getElementById('t-boutique').value.trim() || '—',
+    brand: document.getElementById('t-brand').value.trim() || 'Без названия',
+    legal: document.getElementById('t-legal').value.trim() || '—',
+    area: parseFloat(document.getElementById('t-area').value) || 0,
+    rent: Math.round(parseFloat(document.getElementById('t-rent').value) || 0),
+    debt: Math.round(parseFloat(document.getElementById('t-debt').value) || 0),
+    deposit: Math.round(parseFloat(document.getElementById('t-deposit').value) || 0),
+    phone: document.getElementById('t-phone').value.trim(),
+    contact: document.getElementById('t-contact').value.trim(),
+    pay_status: document.getElementById('t-payStatus').value,
+    note: document.getElementById('t-note').value.trim()
+  };
+
+  if (isCloud) {
+    if (idVal) {
+      const { error } = await sb.from('tenants').update(payload).eq('id', Number(idVal));
+      if (error) return alert(error.message);
+    } else {
+      const { error } = await sb.from('tenants').insert(payload);
+      if (error) return alert(error.message);
+    }
+    await loadFromCloud();
+  } else {
+    const localObj = { ...payload, payStatus: payload.pay_status, id: idVal ? Number(idVal) : (Math.max(0, ...state.tenants.map(x => x.id)) + 1) };
+    if (idVal) {
+      const idx = state.tenants.findIndex(x => x.id === Number(idVal));
+      if (idx !== -1) state.tenants[idx] = localObj;
+    } else {
+      state.tenants.unshift(localObj);
+    }
+    saveLocal();
+    refreshAllUI();
+  }
+  closeModal('tenant-modal');
+  showToast('Сохранено');
+}
+
+async function deleteTenant() {
+  const idVal = Number(document.getElementById('t-id').value);
+  if (!confirm('Удалить запись из базы?')) return;
+  if (isCloud) {
+    await sb.from('tenants').delete().eq('id', idVal);
+    await loadFromCloud();
+  } else {
+    state.tenants = state.tenants.filter(x => x.id !== idVal);
+    saveLocal();
+    refreshAllUI();
+  }
+  closeModal('tenant-modal');
+  showToast('Удалено');
+}
+
+/* Leads */
+function renderLeads() {
+  const board = document.getElementById('kanban-board');
+  board.innerHTML = STAGES.map((st, sIdx) => {
+    const cards = state.leads.filter(l => l.stage === st.id);
+    return `
+      <div class="k-col" ondragover="event.preventDefault()" ondrop="dropLead(event, '${st.id}')">
+        <div class="k-head">
+          <span>${st.title}</span>
+          <span class="badge b-floor">${cards.length}</span>
+        </div>
+        ${cards.map(l => `
+          <div class="k-card" draggable="true" ondragstart="dragLead(event, ${l.id})">
+            <h4>${esc(l.brand)}</h4>
+            <div class="k-meta">
+              👤 ${esc(l.contact)} • ${esc(l.phone)}<br/>
+              📐 ${esc(l.area)} • 💰 ${fmt(l.budget)} ₸<br/>
+              🏷️ ${esc(l.source)}
+              ${l.note ? `<div style="margin-top:4px; color:#334155;">${esc(l.note)}</div>` : ''}
+            </div>
+            <div class="k-actions">
+              <button class="btn btn-wa btn-sm" onclick="openWaForLead(${l.id})">💬 WA</button>
+              <div style="display:flex; gap:4px;">
+                ${sIdx > 0 ? `<button class="btn btn-outline btn-sm" onclick="moveLead(${l.id}, -1)">←</button>` : ''}
+                ${sIdx < STAGES.length - 1 ? `<button class="btn btn-outline btn-sm" onclick="moveLead(${l.id}, 1)">→</button>` : ''}
+                <button class="btn btn-danger btn-sm" onclick="deleteLead(${l.id})">✕</button>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }).join('');
+}
+
+function dragLead(ev, id) { ev.dataTransfer.setData('text/plain', id); }
+async function dropLead(ev, stage) {
+  ev.preventDefault();
+  const id = Number(ev.dataTransfer.getData('text/plain'));
+  const l = state.leads.find(x => x.id === id);
+  if (!l) return;
+  l.stage = stage;
+  if (isCloud) { await sb.from('leads').update({ stage }).eq('id', id); } else { saveLocal(); }
+  renderLeads();
+}
+async function moveLead(id, dir) {
+  const l = state.leads.find(x => x.id === id);
+  if (!l) return;
+  const idx = STAGES.findIndex(s => s.id === l.stage);
+  const next = idx + dir;
+  if (next >= 0 && next < STAGES.length) {
+    l.stage = STAGES[next].id;
+    if (isCloud) { await sb.from('leads').update({ stage: l.stage }).eq('id', id); } else { saveLocal(); }
+    renderLeads();
+  }
+}
+async function deleteLead(id) {
+  if (isCloud) { await sb.from('leads').delete().eq('id', id); await loadFromCloud(); }
+  else { state.leads = state.leads.filter(x => x.id !== id); saveLocal(); refreshAllUI(); }
+}
+function openLeadModal() {
+  ['l-brand','l-contact','l-phone','l-area','l-budget','l-note'].forEach(i => document.getElementById(i).value = '');
+  document.getElementById('lead-modal').classList.add('open');
+}
+async function saveLead() {
+  const brand = document.getElementById('l-brand').value.trim();
+  if (!brand) return alert('Укажите бренд или нишу');
+  const payload = {
+    stage: 'new', brand,
+    contact: document.getElementById('l-contact').value.trim() || 'Клиент',
+    phone: document.getElementById('l-phone').value.trim(),
+    source: document.getElementById('l-source').value,
+    area: document.getElementById('l-area').value.trim() || '—',
+    budget: Math.round(parseFloat(document.getElementById('l-budget').value) || 0),
+    note: document.getElementById('l-note').value.trim()
+  };
+  if (isCloud) {
+    const { error } = await sb.from('leads').insert(payload);
+    if (error) return alert(error.message);
+    await loadFromCloud();
+  } else {
+    state.leads.unshift({ id: Date.now(), ...payload });
+    saveLocal();
+    refreshAllUI();
+  }
+  closeModal('lead-modal');
+  showToast('Лид добавлен');
+}
+
+/* WhatsApp */
+function openWaForTenant(id, defaultTplId = null) {
+  const t = state.tenants.find(x => x.id === id);
+  if (!t) return;
+  currentWaCtx = {
+    type: 'tenant', id: t.id, contact: t.contact ? ', ' + t.contact : '',
+    brand: t.brand, legal: t.legal, boutique: t.boutique, floor: t.floor,
+    area: t.area || '—', rent: fmt(t.rent), debt: fmt(Math.max(0, t.debt)), phone: t.phone || ''
+  };
+  document.getElementById('wa-recipient-info').textContent = `${t.brand} (${t.legal}) — бутик ${t.boutique}`;
+  document.getElementById('wa-phone').value = t.phone || '';
+  fillWaSelect(defaultTplId || (t.debt > 1000 ? 'debt' : 'rent_bill'));
+  document.getElementById('wa-modal').classList.add('open');
+}
+
+function openWaForLead(id) {
+  const l = state.leads.find(x => x.id === id);
+  if (!l) return;
+  currentWaCtx = {
+    type: 'lead', contact: l.contact ? ', ' + l.contact : '',
+    brand: l.brand, legal: l.brand, boutique: '—', floor: '—',
+    area: l.area, rent: fmt(l.budget), debt: '0', phone: l.phone || ''
+  };
+  document.getElementById('wa-recipient-info').textContent = `Лид: ${l.brand} (${l.contact})`;
+  document.getElementById('wa-phone').value = l.phone || '';
+  fillWaSelect('lead_kp');
+  document.getElementById('wa-modal').classList.add('open');
+}
+
+function fillWaSelect(selectedId) {
+  const sel = document.getElementById('wa-template-select');
+  sel.innerHTML = state.templates.map(tpl => `<option value="${esc(tpl.id)}">${esc(tpl.name)}</option>`).join('');
+  if (state.templates.some(x => x.id === selectedId)) sel.value = selectedId;
+  applyWaTemplate();
+}
+
+function applyWaTemplate() {
+  const selId = document.getElementById('wa-template-select').value;
+  const tpl = state.templates.find(x => x.id === selId);
+  if (!tpl || !currentWaCtx) return;
+  document.getElementById('wa-message').value = tpl.text
+    .replaceAll('{контакт}', currentWaCtx.contact)
+    .replaceAll('{бренд}', currentWaCtx.brand)
+    .replaceAll('{юрлицо}', currentWaCtx.legal)
+    .replaceAll('{бутик}', currentWaCtx.boutique)
+    .replaceAll('{этаж}', currentWaCtx.floor)
+    .replaceAll('{площадь}', currentWaCtx.area)
+    .replaceAll('{аренда}', currentWaCtx.rent)
+    .replaceAll('{долг}', currentWaCtx.debt);
+}
+
+async function sendWhatsApp() {
+  const rawPhone = document.getElementById('wa-phone').value.trim();
+  let digits = rawPhone.replace(/\D/g, '');
+  if (digits.length === 10 && digits.startsWith('7')) digits = '7' + digits;
+  if (digits.length === 11 && digits.startsWith('8')) digits = '7' + digits.slice(1);
+  if (digits.length < 10) return alert('Введите корректный номер телефона');
+
+  const text = document.getElementById('wa-message').value;
+  if (currentWaCtx && currentWaCtx.type === 'tenant' && rawPhone !== currentWaCtx.phone) {
+    const t = state.tenants.find(x => x.id === currentWaCtx.id);
+    if (t) {
+      t.phone = rawPhone;
+      if (isCloud) await sb.from('tenants').update({ phone: rawPhone }).eq('id', t.id);
+      else saveLocal();
+      renderTenants();
+    }
+  }
+  if (isCloud) {
+    sb.from('wa_messages').insert({
+      tenant_id: currentWaCtx && currentWaCtx.type === 'tenant' ? currentWaCtx.id : null,
+      phone: rawPhone, message: text, sent_by: currentUser ? currentUser.email : 'unknown'
+    });
+  }
+  window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank');
+  closeModal('wa-modal');
+}
+
+function copyWaText() {
+  navigator.clipboard.writeText(document.getElementById('wa-message').value);
+  showToast('Скопировано');
+}
+
+/* Templates */
+function renderTemplates() {
+  document.getElementById('templates-list').innerHTML = state.templates.map((tpl, idx) => `
+    <div class="card">
+      <div class="form-group">
+        <label>Название шаблона</label>
+        <input type="text" class="input" value="${esc(tpl.name)}" onchange="updateTemplate(${idx}, 'name', this.value)" />
+      </div>
+      <div class="form-group">
+        <label>Текст сообщения</label>
+        <textarea class="textarea" rows="6" onchange="updateTemplate(${idx}, 'text', this.value)">${esc(tpl.text)}</textarea>
+      </div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button class="btn btn-danger btn-sm" onclick="deleteTemplate(${idx})">Удалить</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function updateTemplate(idx, field, val) {
+  state.templates[idx][field] = val;
+  if (isCloud) {
+    const tpl = state.templates[idx];
+    await sb.from('wa_templates').upsert({ id: tpl.id, name: tpl.name, text: tpl.text, sort_order: idx });
+  } else {
+    saveLocal();
+  }
+  showToast('Шаблон сохранён');
+}
+async function addTemplate() {
+  const tpl = { id: 'tpl_' + Date.now(), name: 'Новый шаблон', text: 'Здравствуйте{контакт}! ТРЦ «Жаннур», бутик {бутик} ({бренд}).' };
+  state.templates.push(tpl);
+  if (isCloud) await sb.from('wa_templates').insert({ ...tpl, sort_order: state.templates.length });
+  else saveLocal();
+  renderTemplates();
+}
+async function deleteTemplate(idx) {
+  if (state.templates.length <= 1) return;
+  const [removed] = state.templates.splice(idx, 1);
+  if (isCloud) await sb.from('wa_templates').delete().eq('id', removed.id);
+  else saveLocal();
+  renderTemplates();
+}
+
+/* Export & Excel Import */
+function exportCSV() {
+  const headers = ['Этаж','Бутик','Бренд','Юрлицо','Площадь','Аренда','Сальдо ДЗ','ГВ','Телефон','Контакт','Статус','Примечание'];
+  const rows = state.tenants.map(t => [t.floor, t.boutique, t.brand, t.legal, t.area, t.rent, t.debt, t.deposit||0, t.phone, t.contact, t.payStatus, t.note||'']);
+  const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(';')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'zhannur_crm_base.csv';
+  a.click();
+  showToast('Выгружено в CSV');
+}
+
+function handleImport(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async function(e) {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const sheetName = wb.SheetNames.find(n => n.toUpperCase().includes('ОТЧЕТ ПО ДЗ')) || wb.SheetNames[0];
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
+      const hIdx = rows.findIndex(r => r && r.some(c => String(c||'').toLowerCase().trim() === 'арендатор'));
+      if (hIdx === -1) return alert('Не найдена колонка «арендатор».');
+      const hdr = rows[hIdx].map(c => String(c||'').toLowerCase().trim());
+      const cFloor = hdr.indexOf('этаж'), cBout = hdr.indexOf('бутик'), cBrand = hdr.indexOf('бренд');
+      const cArea = hdr.indexOf('площадь'), cTenant = hdr.indexOf('арендатор'), cStatus = hdr.indexOf('статус');
+      const cRent = hdr.findIndex(h => h.startsWith('аренда '));
+      const cSaldo = hdr.findIndex(h => h.startsWith('сальдо на '));
+      const cPhone = hdr.indexOf('номера');
+
+      const imported = [];
+      for (let i = hIdx + 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r || !r[cTenant]) continue;
+        const tName = String(r[cTenant]).trim();
+        if (['ВСЕГО ДЗ','ТЕКУЩАЯ ДЗ','ТЕКУЩАЯ ДЗ в т.ч. долг','ТЕКУЩАЯ ДЗ в т.ч.переплата','1'].includes(tName)) continue;
+        if (tName.includes('ПРОБЛЕМНАЯ ДЗ')) break;
+        const stRaw = cStatus >= 0 ? String(r[cStatus]||'').trim() : '';
+        const rent = cRent >= 0 ? Math.round(Number(r[cRent]) || 0) : 0;
+        if (stRaw.toLowerCase().startsWith('за ') && rent === 0) continue;
+        const debt = cSaldo >= 0 ? Math.round(Number(r[cSaldo]) || 0) : 0;
+        const area = cArea >= 0 ? (parseFloat(String(r[cArea]||'').replace(',','.')) || 0) : 0;
+        const rawPh = cPhone >= 0 ? String(r[cPhone]||'').trim() : '';
+        const m = rawPh.match(/(\+?\d[\d\s\-\(\)]{8,16}\d)/);
+        imported.push({
+          floor: cFloor >= 0 && r[cFloor] ? String(r[cFloor]).trim() : 'Прочее',
+          boutique: cBout >= 0 && r[cBout] ? String(r[cBout]).trim() : '—',
+          brand: cBrand >= 0 && r[cBrand] ? String(r[cBrand]).trim() : tName,
+          legal: tName, area, rent, debt, deposit: 0,
+          phone: m ? m[1].trim() : '',
+          contact: m ? rawPh.replace(m[1], '').trim() : rawPh,
+          pay_status: debt > 50000 ? 'overdue' : (debt > 1000 ? 'pending' : 'paid'),
+          note: stRaw && stRaw !== 'арендует' ? stRaw : ''
+        });
+      }
+      if (!imported.length) return alert('Строки не найдены');
+      if (isCloud) {
+        if (!confirm(`Заменить текущую базу в Supabase на ${imported.length} записей из файла?`)) return;
+        await sb.from('tenants').delete().neq('id', 0);
+        const { error } = await sb.from('tenants').insert(imported);
+        if (error) return alert(error.message);
+        await loadFromCloud();
+      } else {
+        state.tenants = imported.map((x, i) => ({ ...x, id: i + 1, payStatus: x.pay_status }));
+        saveLocal();
+        refreshAllUI();
+      }
+      showToast(`Импортировано: ${imported.length} записей`);
+    } catch (err) {
+      alert('Ошибка: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  ev.target.value = '';
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+initApp();
+</script>
+</body>
+</html>
