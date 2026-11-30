@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Жаннур CRM — Облачная версия с ролями (Supabase)</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -223,6 +223,161 @@
   .dyn-col-v10.current { border-color: var(--accent); background: #eff6ff; }
   .dyn-bars-v10 { height: 72px; display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin: 8px 0 6px; }
   .dyn-bar-v10 { width: 18px; border-radius: 4px 4px 0 0; min-height: 4px; transition: height 0.3s; }
+
+  /* v11: Mobile & Tablet Responsive Optimization */
+  .mob-topbar {
+    display: none;
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    background: var(--sidebar);
+    color: #fff;
+    padding: 10px 14px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: 0 2px 10px rgba(15,23,42,0.16);
+    width: 100%;
+  }
+  .mob-menu-btn {
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.18);
+    color: #fff;
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    font-size: 18px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mob-brand-title { font-weight: 700; font-size: 15px; flex: 1; }
+  .mob-drawer-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15,23,42,0.52);
+    z-index: 1400;
+  }
+  .mob-drawer-backdrop.open { display: block; }
+
+  @media (max-width: 900px) {
+    body {
+      flex-direction: column;
+      min-height: 100dvh;
+      font-size: 13.5px;
+    }
+    .mob-topbar { display: flex; }
+
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 276px;
+      max-width: 84vw;
+      height: 100dvh;
+      z-index: 1500;
+      transform: translateX(-100%);
+      transition: transform 0.22s ease;
+      overflow-y: auto;
+    }
+    .sidebar.mob-open { transform: translateX(0); }
+
+    .main {
+      max-width: 100vw;
+      width: 100%;
+      padding: 14px 12px 28px;
+      flex: 1;
+    }
+
+    .topbar {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .topbar h2 { font-size: 19px; }
+
+    .kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi { padding: 12px 13px; }
+    .kpi-val { font-size: 18px; }
+
+    .dash-top-grid,
+    .grid-2,
+    .dash-grid-3 {
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card { padding: 14px; border-radius: 11px; }
+    .floor-row {
+      grid-template-columns: 82px 1fr auto;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .floor-row .num:nth-child(3) { display: none; }
+
+    .filters {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .filters .input,
+    .filters .select,
+    .search-input {
+      width: 100%;
+      min-width: 0;
+      font-size: 14px; /* предотвращает авто-зум iOS при фокусе */
+    }
+
+    .subtabs {
+      display: flex;
+      width: 100%;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .subtab-btn { flex: 1; text-align: center; padding: 7px 10px; font-size: 12px; }
+
+    .table-wrap {
+      border-radius: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    th, td { padding: 8px 9px; font-size: 12px; }
+
+    .kanban {
+      display: flex;
+      flex-direction: row;
+      gap: 10px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 12px;
+    }
+    .k-col {
+      min-width: 82vw;
+      max-width: 82vw;
+      min-height: 360px;
+      scroll-snap-align: start;
+      flex-shrink: 0;
+    }
+
+    .form-grid { grid-template-columns: 1fr; gap: 8px; }
+    .modal { padding: 16px; border-radius: 12px; max-height: 92dvh; }
+    .btn { min-height: 36px; }
+    .toast { left: 12px; right: 12px; bottom: 14px; text-align: center; }
+  }
+
+  @media (max-width: 420px) {
+    .kpi-grid { grid-template-columns: 1fr; }
+    .donut-box { flex-direction: column; align-items: flex-start; }
+  }
 </style>
 </head>
 <body>
@@ -296,6 +451,12 @@
   </div>
 </aside>
 
+  <div class="mob-topbar" id="mob-topbar">
+    <button type="button" class="mob-menu-btn" onclick="toggleMobileDrawer()" aria-label="Меню">☰</button>
+    <div class="mob-brand-title">🏢 Жаннур CRM</div>
+    <button type="button" class="btn btn-outline btn-sm" onclick="switchView('dashboard', document.getElementById('nav-dashboard-btn'))">📊</button>
+  </div>
+  <div class="mob-drawer-backdrop" id="mob-drawer-backdrop" onclick="closeMobileDrawer()"></div>
 <main class="main">
   <!-- Cloud seed banner if connected to empty Supabase DB -->
   <div class="banner" id="seed-banner">
@@ -469,7 +630,7 @@
     <div class="topbar">
       <div>
         <h2>Свободные помещения и расторжения договоров</h2>
-        <div class="topbar-sub">Реестр вакантных бутиков и арендаторов на расторжении с датами освобождения и текущей ставкой</div>
+        <div class="topbar-sub">Быстрый поиск точек, отметка о подаче заявления на расторжение и контроль дат выезда</div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-outline" onclick="exportVacanciesCSV()">📤 Выгрузить реестр CSV</button>
@@ -479,15 +640,36 @@
 
     <div class="kpi-grid" id="vac-kpi-grid"></div>
 
+    <!-- Интерактивный блок: быстро перевести действующего арендатора на расторжение -->
+    <div class="card" style="margin-bottom:14px; padding:14px 16px; background:#faf5ff; border-color:#e9d5ff;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div style="min-width:240px; flex:1;">
+          <div style="font-weight:700; font-size:13.5px; color:#6b21a8;">📝 Арендатор подал заявление на расторжение?</div>
+          <div style="font-size:12px; color:#7e22ce; margin-top:2px;">Выберите арендатора из базы и укажите дату расторжения — карточка сразу появится в реестре</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <select class="select" id="quick-term-tenant-sel" style="min-width:230px; max-width:100%;"></select>
+          <input type="date" class="input" id="quick-term-date-inp" style="width:auto;" title="Дата расторжения договора" />
+          <button type="button" class="btn btn-primary btn-sm" style="background:#7e22ce;" onclick="quickMarkTerminating()">На расторжение</button>
+        </div>
+      </div>
+    </div>
+
     <div class="subtabs">
       <button class="subtab-btn active" id="vac-tab-all" onclick="switchVacTab('all')">Все позиции (<span id="vac-cnt-all">0</span>)</button>
-      <button class="subtab-btn" id="vac-tab-free" onclick="switchVacTab('free')">🔵 Свободные помещения (<span id="vac-cnt-free">0</span>)</button>
+      <button class="subtab-btn" id="vac-tab-free" onclick="switchVacTab('free')">🔵 Свободные (<span id="vac-cnt-free">0</span>)</button>
       <button class="subtab-btn" id="vac-tab-term" onclick="switchVacTab('term')">🟣 На расторжении (<span id="vac-cnt-term">0</span>)</button>
     </div>
 
     <div class="filters">
-      <input type="text" class="input search-input" id="vac-search" placeholder="Поиск: этаж, бутик, бренд, ИП/ТОО, дата расторжения..." oninput="renderVacancies()" />
+      <input type="text" class="input search-input" id="vac-search" placeholder="Быстрый поиск: этаж, бутик, бренд, ИП/ТОО, дата расторжения..." oninput="renderVacancies()" />
       <select class="select" id="vac-floor" onchange="renderVacancies()"><option value="">Все этажи</option></select>
+      <select class="select" id="vac-urgency" onchange="renderVacancies()">
+        <option value="all">Сроки: все</option>
+        <option value="with_date">С указанной датой выезда</option>
+        <option value="no_date">Без даты расторжения</option>
+        <option value="with_debt">Есть остаток ДЗ</option>
+      </select>
     </div>
 
     <div class="table-wrap">
@@ -495,11 +677,11 @@
         <thead>
           <tr>
             <th>Этаж / Бутик</th>
-            <th>Категория</th>
+            <th>Статус</th>
             <th>Помещение / Арендатор</th>
             <th class="num">Площадь</th>
-            <th class="num">Текущая ставка / мес</th>
-            <th class="num">Ставка за м²</th>
+            <th class="num">Ставка / мес</th>
+            <th class="num">₸ / м²</th>
             <th>Дата расторжения</th>
             <th class="num">Сальдо ДЗ / ГВ</th>
             <th style="text-align:right;">Действия</th>
@@ -1173,8 +1355,25 @@ function showToast(msg) {
   window._toastTimer = setTimeout(() => t.style.display = 'none', 2800);
 }
 
+
+function toggleMobileDrawer() {
+  const sbEl = document.querySelector('.sidebar');
+  const bdEl = document.getElementById('mob-drawer-backdrop');
+  if (!sbEl || !bdEl) return;
+  const isOpen = sbEl.classList.toggle('mob-open');
+  bdEl.classList.toggle('open', isOpen);
+}
+
+function closeMobileDrawer() {
+  const sbEl = document.querySelector('.sidebar');
+  const bdEl = document.getElementById('mob-drawer-backdrop');
+  if (sbEl) sbEl.classList.remove('mob-open');
+  if (bdEl) bdEl.classList.remove('open');
+}
+
 function switchView(id, btn) {
   if (id === 'leads' && !can('viewLeads')) return;
+  closeMobileDrawer();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-' + id).classList.add('active');
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
@@ -1704,10 +1903,10 @@ async function saveTenant() {
   if (isCloud) {
     if (idVal) {
       const { error } = await sb.from('tenants').update(payload).eq('id', Number(idVal));
-      if (error) return alert('Ошибка сохранения: ' + error.message);
+      if (error) return alert('Ошибка сохранения: ' + error.message + (String(error.message).includes('tenants_pay_status_check') ? '\n\nВыполните supabase_v12_fix_status_check.sql в Supabase SQL Editor, чтобы разрешить статус "terminating".' : ''));
     } else {
       const { error } = await sb.from('tenants').insert(payload);
-      if (error) return alert('Ошибка добавления: ' + error.message);
+      if (error) return alert('Ошибка добавления: ' + error.message + (String(error.message).includes('tenants_pay_status_check') ? '\n\nВыполните supabase_v12_fix_status_check.sql в Supabase SQL Editor, чтобы разрешить статус "terminating".' : ''));
     }
     await loadFromCloud();
   } else {
@@ -2762,7 +2961,69 @@ function openNewVacancyModal() {
   toggleTerminationDateField();
 }
 
+function populateQuickTermSelector() {
+  const sel = document.getElementById('quick-term-tenant-sel');
+  if (!sel) return;
+  const cur = sel.value;
+  const candidates = state.tenants
+    .filter(t => t.payStatus !== 'free')
+    .sort((a, b) => String(a.floor).localeCompare(String(b.floor)) || String(a.boutique).localeCompare(String(b.boutique)));
+  sel.innerHTML = '<option value="">— Выберите арендатора —</option>' + candidates.map(t => {
+    const tag = t.payStatus === 'terminating' ? ' [уже на расторжении]' : '';
+    return `<option value="${t.id}">${esc(t.boutique)} · ${esc(t.brand)} (${esc(t.legal)}, ${esc(t.floor)})${tag}</option>`;
+  }).join('');
+  if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+
+async function quickMarkTerminating() {
+  if (!can('editTenant')) return showToast('Недостаточно прав для изменения статуса');
+  const sel = document.getElementById('quick-term-tenant-sel');
+  const dateInp = document.getElementById('quick-term-date-inp');
+  const idVal = Number(sel?.value || 0);
+  if (!idVal) return alert('Выберите арендатора из списка');
+  const termDate = (dateInp?.value || '').trim();
+  const t = state.tenants.find(x => x.id === idVal);
+  if (!t) return;
+
+  t.payStatus = 'terminating';
+  if (termDate) t.terminationDate = termDate;
+
+  if (isCloud) {
+    const upd = { pay_status: 'terminating' };
+    if (termDate) upd.termination_date = termDate;
+    const { error } = await sb.from('tenants').update(upd).eq('id', idVal);
+    if (error) {
+      return alert('Ошибка обновления в Supabase: ' + error.message + '\n\nВыполните SQL-скрипт supabase_v12_fix_status_check.sql в Supabase SQL Editor, чтобы разрешить статус "terminating".');
+    }
+    await loadFromCloud();
+  } else {
+    saveLocal();
+    refreshAllUI();
+  }
+  renderVacancies();
+  showToast(`«${t.brand}» отмечен как «На расторжении»`);
+}
+
+async function quickSetFreeSpace(id) {
+  if (!can('editTenant')) return showToast('Недостаточно прав');
+  const t = state.tenants.find(x => x.id === id);
+  if (!t) return;
+  if (!confirm(`Перевести «${t.boutique} (${t.brand})» в статус «Свободно»?`)) return;
+  t.payStatus = 'free';
+  if (isCloud) {
+    const { error } = await sb.from('tenants').update({ pay_status: 'free' }).eq('id', id);
+    if (error) return alert('Ошибка: ' + error.message);
+    await loadFromCloud();
+  } else {
+    saveLocal();
+    refreshAllUI();
+  }
+  renderVacancies();
+  showToast('Помещение отмечено как свободное');
+}
+
 function renderVacancies() {
+  populateQuickTermSelector();
   const flSel = document.getElementById('vac-floor');
   if (flSel) {
     const cur = flSel.value;
@@ -2806,11 +3067,15 @@ function renderVacancies() {
 
   const q = (document.getElementById('vac-search')?.value || '').toLowerCase().trim();
   const fl = document.getElementById('vac-floor')?.value || '';
+  const urg = document.getElementById('vac-urgency')?.value || 'all';
 
   let rows = allVac.filter(t => {
     if (currentVacTab === 'free' && t.payStatus !== 'free') return false;
     if (currentVacTab === 'term' && t.payStatus !== 'terminating') return false;
     if (fl && t.floor !== fl) return false;
+    if (urg === 'with_date' && !t.terminationDate) return false;
+    if (urg === 'no_date' && t.terminationDate) return false;
+    if (urg === 'with_debt' && !(Number(t.debt) > 1000)) return false;
     if (q) {
       const hay = `${t.floor} ${t.boutique} ${t.brand} ${t.legal} ${t.terminationDate || ''} ${t.note || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -2818,7 +3083,6 @@ function renderVacancies() {
     return true;
   });
 
-  // Сортируем: сначала ближайшие даты расторжения, затем свободные
   rows.sort((a, b) => {
     if (a.terminationDate && b.terminationDate) return a.terminationDate.localeCompare(b.terminationDate);
     if (a.terminationDate) return -1;
@@ -2830,6 +3094,9 @@ function renderVacancies() {
   document.getElementById('vac-tbody').innerHTML = rows.map(t => {
     const isFree = t.payStatus === 'free';
     const rateSqm = (Number(t.area) > 0 && Number(t.rent) > 0) ? fmt(Number(t.rent) / Number(t.area)) + ' ₸/м²' : '—';
+    const freeBtn = (!isFree && allowEdit)
+      ? `<button type="button" class="btn btn-outline btn-sm" onclick="quickSetFreeSpace(${t.id})" title="Освободить точку">Освободить</button>`
+      : '';
     return `
       <tr>
         <td>
@@ -2856,11 +3123,12 @@ function renderVacancies() {
         </td>
         <td style="text-align:right; white-space:nowrap;">
           ${t.phone ? `<button class="btn btn-wa btn-sm" onclick="openWaForTenant(${t.id})">💬 WA</button>` : ''}
+          ${freeBtn}
           ${allowEdit ? `<button class="btn btn-outline btn-sm" onclick="openTenantModal(${t.id})" title="Изменить дату / ставку">✏️</button>` : ''}
         </td>
       </tr>
     `;
-  }).join('') || '<tr><td colspan="9" style="text-align:center; padding:30px; color:var(--muted);">Свободных помещений и договоров на расторжении не найдено. Чтобы отметить арендатора на расторжение, откройте его карточку (✏️) и выберите статус «На расторжении договора».</td></tr>';
+  }).join('') || '<tr><td colspan="9" style="text-align:center; padding:30px; color:var(--muted);">Пока нет записей по выбранному фильтру. Выберите арендатора в блоке выше или нажмите «+ Добавить свободное / расторжение».</td></tr>';
 }
 
 function exportVacanciesCSV() {
