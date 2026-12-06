@@ -1591,22 +1591,38 @@ function renderDashboard() {
     </div>
   `;
 
-  // 2. Риск: Долг сверх ГВ и план сборов
+  // 2. Сравнение прошлой и новой задолженности + риск сверх ГВ
+  const debtDiff = totalDebt - prevDebt; // > 0 выросла, < 0 уменьшилась
+  const debtChangePct = prevDebt > 0 ? Math.round((debtDiff / prevDebt) * 100) : 0;
+  const debtDiffText = debtDiff < -1000
+    ? `▼ Уменьшилась на -${fmt(Math.abs(debtDiff))} ₸ (${debtChangePct}%)`
+    : (debtDiff > 1000
+        ? `▲ Выросла на +${fmt(debtDiff)} ₸ (+${debtChangePct}%)`
+        : '— Без изменений (0 ₸)');
+  const debtDiffColor = debtDiff < -1000 ? 'var(--green)' : (debtDiff > 1000 ? 'var(--red)' : 'var(--text)');
+  const debtDiffBg = debtDiff < -1000 ? '#f0fdf4' : (debtDiff > 1000 ? '#fef2f2' : '#f8fafc');
+  const maxDebtScale = Math.max(prevDebt, totalDebt, 1);
+  const newDebtBarPct = Math.max(4, Math.min(100, Math.round(totalDebt / maxDebtScale * 100)));
+
   document.getElementById('dash-risk-and-plan').innerHTML = `
-    <div class="split-metric-row" style="background:${overGvList.length > 0 ? '#fef2f2' : '#f8fafc'};">
+    <div class="split-metric-row">
+      <span style="color:var(--muted);">Прошлая ДЗ${prevSnap ? ' (' + esc(prevSnap.label) + ')' : ''}:</span>
+      <strong>${fmt(prevDebt)} ₸</strong>
+    </div>
+    <div class="split-metric-row">
+      <span style="color:var(--muted);">Новая ДЗ (текущая):</span>
+      <strong style="color:var(--red);">${fmt(totalDebt)} ₸</strong>
+    </div>
+    <div class="plan-bar-big" style="margin:4px 0;" title="Текущая ДЗ относительно прошлой">
+      <div class="plan-bar-fill" style="width:${newDebtBarPct}%; background:${debtDiff <= 0 ? '#16a34a' : '#ef4444'};"></div>
+    </div>
+    <div class="split-metric-row" style="background:${debtDiffBg};">
+      <span>Изменение ДЗ:</span>
+      <strong style="color:${debtDiffColor};">${debtDiffText}</strong>
+    </div>
+    <div class="split-metric-row" style="margin-top:6px; background:${overGvList.length > 0 ? '#fef2f2' : '#f8fafc'};">
       <span>🚨 Долг превысил ГВ:</span>
       <strong style="color:var(--red);">${overGvList.length} т. (${fmt(overGvDebtSum)} ₸)</strong>
-    </div>
-    <div class="split-metric-row">
-      <span style="color:var(--muted);">Начислено (Аренда + КУ):</span>
-      <strong>${fmt(planAccruals)} ₸</strong>
-    </div>
-    <div class="plan-bar-big" style="margin:4px 0;">
-      <div class="plan-bar-fill" style="width:${Math.max(3, collectedPct)}%;"></div>
-    </div>
-    <div class="split-metric-row">
-      <span style="color:var(--muted);">Собрано с 16-го числа:</span>
-      <strong style="color:var(--green);">${fmt(totalPaid16)} ₸ (${collectedPct}%)</strong>
     </div>
   `;
 
@@ -2739,13 +2755,17 @@ function handleImport(ev) {
           const nextDeposit = imp.deposit > 0 ? imp.deposit : (match.deposit || 0);
           const nextArea = imp.area > 0 ? imp.area : (match.area || 0);
           const nextBout = (imp.boutique && imp.boutique !== '—') ? imp.boutique : match.boutique;
+          const keepTerminating = match.payStatus === 'terminating' || /расторж/i.test(String(imp.note || ''));
+          const nextPayStatus = keepTerminating ? 'terminating' : imp.pay_status;
+          const nextTermDate = match.terminationDate || '';
 
           const changed =
             Number(match.rent || 0) !== imp.rent ||
             Number(match.utilities || 0) !== imp.utilities ||
             Number(match.paidFrom16 || 0) !== imp.paid_from_16 ||
             Number(match.debt || 0) !== imp.debt ||
-            String(match.payStatus || '') !== imp.pay_status ||
+            String(match.payStatus || '') !== nextPayStatus ||
+            String(match.terminationDate || '') !== nextTermDate ||
             Number(match.deposit || 0) !== nextDeposit ||
             Number(match.area || 0) !== nextArea ||
             String(match.boutique || '') !== nextBout ||
@@ -2770,7 +2790,10 @@ function handleImport(ev) {
                 deposit: nextDeposit,
                 phone: nextPhone,
                 contact: nextContact,
-                pay_status: imp.pay_status,
+                pay_status: nextPayStatus,
+                termination_date: nextTermDate,
+                promise_date: match.promiseDate || '',
+                promise_note: match.promiseNote || '',
                 note: nextNote,
                 updated_at: new Date().toISOString()
               }
@@ -2826,7 +2849,10 @@ function handleImport(ev) {
               ...state.tenants[idx],
               ...u.payload,
               paidFrom16: u.payload.paid_from_16,
-              payStatus: u.payload.pay_status
+              payStatus: u.payload.pay_status,
+              terminationDate: u.payload.termination_date ?? state.tenants[idx].terminationDate ?? '',
+              promiseDate: u.payload.promise_date ?? state.tenants[idx].promiseDate ?? '',
+              promiseNote: u.payload.promise_note ?? state.tenants[idx].promiseNote ?? ''
             };
           }
         }
